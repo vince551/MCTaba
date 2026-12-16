@@ -13,10 +13,13 @@ const schema = z.object({
   CORS_ORIGINS: z.string().default('http://localhost:5173,http://127.0.0.1:5173'),
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1).optional(),
-  INTASEND_PUBLISHABLE_KEY: z.string().min(1).optional(),
-  INTASEND_SECRET_KEY: z.string().min(1).optional(),
-  INTASEND_WEBHOOK_CHALLENGE: z.string().min(24).optional(),
-  APP_BASE_URL: z.string().url().optional(),
+  MPESA_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),
+  MPESA_CONSUMER_KEY: z.string().min(1).optional(),
+  MPESA_CONSUMER_SECRET: z.string().min(1).optional(),
+  MPESA_SHORTCODE: z.string().min(5).optional(),
+  MPESA_PASSKEY: z.string().min(1).optional(),
+  MPESA_CALLBACK_URL: z.string().url().optional(),
+  MPESA_TRANSACTION_TYPE: z.enum(['CustomerPayBillOnline', 'CustomerBuyGoodsOnline']).default('CustomerPayBillOnline'),
 }).superRefine((value, context) => {
   if (value.NODE_ENV === 'production' && !value.CORS_ORIGINS.trim()) {
     context.addIssue({
@@ -25,8 +28,8 @@ const schema = z.object({
       message: 'Set CORS_ORIGINS to the exact Vercel frontend origin in production.',
     });
   }
-  if (Boolean(value.INTASEND_PUBLISHABLE_KEY) !== Boolean(value.INTASEND_SECRET_KEY)) {
-    context.addIssue({ code: 'custom', path: ['INTASEND_PUBLISHABLE_KEY'], message: 'IntaSend publishable and secret keys must be configured together.' });
+  if (Boolean(value.MPESA_CONSUMER_KEY) !== Boolean(value.MPESA_CONSUMER_SECRET)) {
+    context.addIssue({ code: 'custom', path: ['MPESA_CONSUMER_KEY'], message: 'Daraja consumer key and secret must be configured together.' });
   }
   if (Boolean(value.SUPABASE_URL) !== Boolean(value.SUPABASE_PUBLISHABLE_KEY)) {
     context.addIssue({
