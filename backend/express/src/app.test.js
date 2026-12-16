@@ -84,6 +84,12 @@ test('billing endpoints require an authenticated Supabase session', async () => 
   assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
 });
 
+test('scheduled reminder job stays disabled until a server secret is configured', async () => {
+  const response = await fetch(`${baseUrl}/internal/jobs/due-reminders`, { method: 'POST' });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: 'Scheduled reminders are not configured.' });
+});
+
 test('M-Pesa callback rejects malformed callback payloads', async () => {
   const response = await fetch(`${baseUrl}/webhooks/mpesa`, {
     method: 'POST',
