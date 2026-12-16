@@ -106,7 +106,7 @@ insightsRouter.get('/libraries/:libraryId/reports', async (request, response, ne
     const summary = await pool.query(
       `SELECT
          COUNT(*) FILTER (WHERE created_at >= CURRENT_TIMESTAMP - ${currentInterval})::int AS issued,
-         COUNT(*) FILTER (WHERE returned_at >= CURRENT_TIMESTAMP - ${currentInterval})::int AS returned,
+         COUNT(*) FILTER (WHERE returned_at >= CURRENT_TIMESTAMP - ${currentInterval})::int AS returned,\n         COUNT(*) FILTER (WHERE created_at >= CURRENT_TIMESTAMP - ${currentInterval}\n           AND returned_at IS NOT NULL)::int AS issued_and_returned,
          (SELECT COUNT(*)::int FROM readers WHERE library_id = $1
            AND created_at >= CURRENT_TIMESTAMP - ${currentInterval}) AS new_readers,
          COUNT(*) FILTER (WHERE status = 'active')::int AS active_loans,
@@ -145,7 +145,7 @@ insightsRouter.get('/libraries/:libraryId/reports', async (request, response, ne
         range: range.data,
         ...summary.rows[0],
         return_rate: summary.rows[0].issued
-          ? Math.round((summary.rows[0].returned / summary.rows[0].issued) * 1000) / 10 : 0,
+          ? Math.round((summary.rows[0].issued_and_returned / summary.rows[0].issued) * 1000) / 10 : 0,
         activity: chart.rows.map((row) => ({
           day: range.data === 'year'
             ? new Date(row.period).toLocaleDateString('en', { month: 'short', year: '2-digit' })
