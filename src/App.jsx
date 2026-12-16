@@ -46,13 +46,13 @@ const weeklyActivity = [
 const navGroups = [
   { label: 'WORKSPACE', items: [
     { id: 'Overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'Inventory', label: 'Book inventory', icon: BookOpen, count: '248' },
-    { id: 'Circulation', label: 'Circulation', icon: ArrowLeftRight, count: '18' },
+    { id: 'Inventory', label: 'Book inventory', icon: BookOpen },
+    { id: 'Circulation', label: 'Circulation', icon: ArrowLeftRight },
     { id: 'Members', label: 'Members', icon: Users },
   ]},
   { label: 'MANAGE', items: [
     { id: 'Reports', label: 'Reports & insights', icon: FileBarChart },
-    { id: 'Notifications', label: 'Notifications', icon: Bell, count: '3' },
+    { id: 'Notifications', label: 'Notifications', icon: Bell },
     { id: 'Subscriptions', label: 'Subscription & billing', icon: CreditCard },
     { id: 'Settings', label: 'Library settings', icon: Settings2 },
   ]},
@@ -79,7 +79,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
   const [newBook, setNewBook] = useState({ title: '', author: '', category: 'Literature', isbn: '', copies: '1' });
   const [range, setRange] = useState('This week');
   const [dashboard, setDashboard] = useState(null);
-  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardLoading, setDashboardLoading] = useState(true);\n  const todayLabel = new Intl.DateTimeFormat('en-KE', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
 
   useEffect(() => {
     let cancelled = false;
@@ -229,7 +229,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
 
       <div className="page-content">
         <div className="welcome-row">
-          <div className="welcome-copy"><div className="welcome-kicker"><span className="live-dot"/> THURSDAY, OCTOBER 22, 2026</div><h1>{activePage === 'Overview' ? <>A good day to <em>grow minds.</em></> : activePage}</h1><p>{pageSubtitle}</p></div>
+          <div className="welcome-copy"><div className="welcome-kicker"><span className="live-dot"/> {todayLabel.toUpperCase()}</div><h1>{activePage === 'Overview' ? <>A good day to <em>grow minds.</em></> : activePage}</h1><p>{pageSubtitle}</p></div>
           <div className="welcome-actions">
             <button className="button button--secondary" onClick={exportBooks}><Download size={16}/> Export</button>
             <button className="button button--primary" onClick={() => setShowAddBook(true)}><Plus size={17}/> Add a book</button>
