@@ -12,7 +12,7 @@ export async function up(pgm) {
     created_at: { type: 'timestamptz', notNull: true, default: pgm.func('current_timestamp') },
   });
   pgm.addConstraint('notifications', 'notifications_type_check', {
-    check: "notification_type IN ('due_today', 'overdue')",
+    check: "notification_type IN ('due_soon', 'due_today', 'overdue')",
   });
   pgm.createIndex('notifications', ['recipient_user_id', 'created_at'], {
     name: 'notifications_recipient_created_idx',
