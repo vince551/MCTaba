@@ -8,6 +8,7 @@ import { librariesRouter } from './routes/libraries.js';
 import { booksRouter } from './routes/books.js';
 import { readersRouter } from './routes/readers.js';
 import { circulationRouter } from './routes/circulation.js';
+import { requireSupabaseUser } from './middleware/require-supabase-user.js';
 
 export const app = express();
 
@@ -30,6 +31,7 @@ app.get('/', (_request, response) => {
 app.use('/health', healthRouter);
 app.use('/auth', authRouter);
 app.use('/libraries', librariesRouter);
+app.use('/api', requireSupabaseUser);
 app.use('/api', booksRouter);
 app.use('/api', readersRouter);
 app.use('/api', circulationRouter);

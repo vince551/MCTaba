@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { pool } from '../database/pool.js';
-import { requireSupabaseUser } from '../middleware/require-supabase-user.js';
 
 export const booksRouter = Router({ mergeParams: true });
 
@@ -14,7 +13,6 @@ const createBookSchema = z.object({
   copies: z.coerce.number().int().min(1).max(300).default(1),
 });
 
-booksRouter.use(requireSupabaseUser);
 
 async function getMembership(libraryId, userId) {
   const result = await pool.query(

@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { pool } from '../database/pool.js';
-import { requireSupabaseUser } from '../middleware/require-supabase-user.js';
 
 export const circulationRouter = Router({ mergeParams: true });
 
@@ -37,7 +36,6 @@ function canManage(role) {
   return ['owner', 'admin', 'librarian', 'staff'].includes(role);
 }
 
-circulationRouter.use(requireSupabaseUser);
 
 circulationRouter.get('/libraries/:libraryId/copies', async (request, response, next) => {
   if (!validLibraryId(request, response)) return;
