@@ -43,20 +43,26 @@ insightsRouter.get('/libraries/:libraryId/notifications', async (request, respon
       `INSERT INTO notifications
          (library_id, recipient_user_id, loan_id, notification_type, title, message, scheduled_for)
        SELECT l.library_id, m.user_id, l.id,
-              CASE WHEN l.due_at < CURRENT_DATE THEN 'overdue' WHEN l.due_at < CURRENT_DATE + interval '1 day' THEN 'due_today' ELSE 'due_soon' END,
-              CASE WHEN l.due_at < CURRENT_DATE THEN 'Overdue book return' WHEN l.due_at < CURRENT_DATE + interval '1 day' THEN 'Book due today' ELSE 'Book due tomorrow' END,
+              CASE WHEN l.due_at < (today.local_date::timestamp AT TIME ZONE 'Africa/Nairobi') THEN 'overdue'
+                   WHEN l.due_at < ((today.local_date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi') THEN 'due_today'
+                   ELSE 'due_soon' END,
+              CASE WHEN l.due_at < (today.local_date::timestamp AT TIME ZONE 'Africa/Nairobi') THEN 'Overdue book return'
+                   WHEN l.due_at < ((today.local_date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi') THEN 'Book due today'
+                   ELSE 'Book due tomorrow' END,
               r.name || ' — ' || b.title ||
-                CASE WHEN l.due_at < CURRENT_DATE THEN ' is overdue.' WHEN l.due_at < CURRENT_DATE + interval '1 day' THEN ' is due back today.' ELSE ' is due back tomorrow.' END,
-              CURRENT_DATE
+                CASE WHEN l.due_at < (today.local_date::timestamp AT TIME ZONE 'Africa/Nairobi') THEN ' is overdue.'
+                     WHEN l.due_at < ((today.local_date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi') THEN ' is due back today.'
+                     ELSE ' is due back tomorrow.' END,
+              today.local_date
        FROM loans l
+       CROSS JOIN (SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Nairobi')::date AS local_date) today
        JOIN readers r ON r.id = l.reader_id AND r.library_id = l.library_id
        JOIN book_copies c ON c.id = l.copy_id AND c.library_id = l.library_id
        JOIN books b ON b.id = c.book_id AND b.library_id = l.library_id
        JOIN memberships m ON m.library_id = l.library_id
          AND m.status = 'active' AND m.role IN ('owner', 'admin', 'librarian', 'staff')
        WHERE l.library_id = $1 AND l.status = 'active'
-         AND ((l.due_at >= CURRENT_DATE AND l.due_at < CURRENT_DATE + interval '1 day')
-           OR l.due_at < CURRENT_DATE + interval '2 days')
+         AND l.due_at < ((today.local_date + 2)::timestamp AT TIME ZONE 'Africa/Nairobi')
        ON CONFLICT (library_id, recipient_user_id, loan_id, notification_type, scheduled_for) DO NOTHING`,
       [request.params.libraryId],
     );
