@@ -14,7 +14,7 @@ export async function up(pgm) {
     check: "status IN ('active', 'inactive', 'suspended')",
   });
   pgm.createIndex('readers', ['library_id', 'created_at'], { name: 'readers_library_created_idx' });
-  pgm.createIndex('readers', ['library_id', 'lower(email)'], {
+  pgm.createIndex('readers', ['library_id', 'email'], {
     name: 'readers_library_email_unique',
     unique: true,
     where: 'email IS NOT NULL',

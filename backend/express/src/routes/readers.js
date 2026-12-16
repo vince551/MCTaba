@@ -86,7 +86,7 @@ readersRouter.post('/libraries/:libraryId/readers', async (request, response, ne
       `INSERT INTO readers (library_id, name, email, type, created_by)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, name, email, type, status, created_at`,
-      [request.params.libraryId, name, email || null, type.toLowerCase(), request.user.id],
+      [request.params.libraryId, name, email ? email.toLowerCase() : null, type.toLowerCase(), request.user.id],
     );
     const reader = inserted.rows[0];
     await client.query(
