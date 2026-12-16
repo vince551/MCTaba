@@ -526,13 +526,54 @@ function Notifications({ notify }) {
 }
 
 function Subscriptions({ notify, library }) {
+  const [subscription, setSubscription] = useState(null);
+  const [cycle, setCycle] = useState('monthly');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const prices = { weekly: 1200, monthly: 3500, yearly: 35000 };
+
+  const refresh = async () => {
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/billing`);
+      setSubscription(result.subscription);
+      setError('');
+    } catch (err) { setError(err.message || 'Could not load subscription status.'); }
+  };
+  useEffect(() => { refresh(); }, [library.id]);
+
+  const startTrial = async () => {
+    setLoading(true); setError('');
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/billing/trial`, { method: 'POST', body: {} });
+      setSubscription(result.subscription);
+      notify('Your 14-day Mctaba trial is now active.');
+    } catch (err) { setError(err.message || 'Could not start the free trial.'); }
+    finally { setLoading(false); }
+  };
+
+  const payWithMpesa = async (event) => {
+    event.preventDefault(); setLoading(true); setError('');
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/billing/stk-push`, {
+        method: 'POST', body: { billingCycle: cycle, phoneNumber: phoneNumber.trim() },
+      });
+      notify(result.message || 'M-Pesa prompt sent. Check your phone.');
+      await refresh();
+    } catch (err) { setError(err.message || 'Could not start M-Pesa payment.'); }
+    finally { setLoading(false); }
+  };
+
+  const active = subscription?.status === 'active' || subscription?.status === 'trialing';
   return <div className="subscription-page">
-    <section className="subscription-hero"><div className="subscription-hero-copy"><span className="eyebrow">MCTABA BILLING</span><h2>Your library. Your plan.</h2><p>Subscription management for {library.name} will be connected after the core Laravel API migration is validated.</p></div>
-      <div className="subscription-status-card"><div className="subscription-status-top"><CreditCard size={18}/><span>Current subscription</span></div><strong>Billing setup pending</strong><Badge tone="warning">Not connected</Badge><div className="subscription-status-meta"><span>Payment status</span><strong>No payment will be taken</strong></div></div>
+    <section className="subscription-hero"><div className="subscription-hero-copy"><span className="eyebrow">MCTABA BILLING</span><h2>Your library. Your plan.</h2><p>Manage {library.name}'s subscription and pay securely using Safaricom M-Pesa.</p></div>
+      <div className="subscription-status-card"><div className="subscription-status-top"><CreditCard size={18}/><span>Current subscription</span></div><strong>{subscription?.status ? subscription.status.replaceAll('_', ' ') : 'Loading status…'}</strong><Badge tone={active ? 'success' : 'warning'}>{active ? 'In good standing' : subscription?.paymentStatus || 'Checking'}</Badge><div className="subscription-status-meta"><span>Next renewal / expiry</span><strong>{subscription?.currentPeriodEnd || subscription?.trialEndsAt ? new Date(subscription.currentPeriodEnd || subscription.trialEndsAt).toLocaleDateString() : 'Not scheduled'}</strong></div><button className="button button--secondary" onClick={refresh} disabled={loading}>Refresh status</button></div>
     </section>
-    <div className="subscription-notice"><ShieldCheck size={18}/><div><strong>Secure billing by design</strong><span>Billing is temporarily disabled during the backend migration. No subscription or payment will be created from this screen.</span></div></div>
-    <SectionHeading eyebrow="BILLING CYCLE" title="Plans are being migrated" subtitle="Pricing and verified payment activation will return after the billing API and provider webhooks are tested." />
-    <div className="empty-state"><CreditCard size={28}/><strong>Billing is temporarily unavailable</strong><span>Your library workspace and inventory are separate from this migration step. No billing records have been changed.</span><button className="button button--secondary" onClick={() => notify('Billing will be re-enabled after payment verification tests pass.')}>Why is this disabled?</button></div>
+    <div className="subscription-notice"><ShieldCheck size={18}/><div><strong>Payments verified by Daraja</strong><span>Mctaba activates a paid plan only after Safaricom confirms the M-Pesa transaction. Never share your M-Pesa PIN.</span></div></div>
+    {error && <div className="auth-error" role="alert">{error}</div>}
+    <SectionHeading eyebrow="BILLING CYCLE" title="Choose your plan" subtitle="Prices are in Kenyan shillings (KES)." />
+    <div className="subscription-plans">{Object.entries(prices).map(([key, amount]) => <button key={key} type="button" className={cycle === key ? 'plan-card plan-card--selected' : 'plan-card'} onClick={() => setCycle(key)}><span>{key.charAt(0).toUpperCase() + key.slice(1)}</span><strong>KES {amount.toLocaleString()}</strong><small>{key === 'weekly' ? '7 days' : key === 'monthly' ? '30 days' : '365 days'}</small></button>)}</div>
+    <form className="panel settings-panel" onSubmit={payWithMpesa}><div className="panel-heading"><div><h3>Pay with M-Pesa</h3><p>Enter the Safaricom number that should receive the STK Push prompt.</p></div><Badge tone="success">Daraja</Badge></div><div className="settings-fields"><label>M-Pesa phone number<input required inputMode="tel" autoComplete="tel" value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="0712345678 or 254712345678"/></label></div><div className="settings-actions"><button className="button button--primary" type="submit" disabled={loading}>{loading ? 'Sending prompt…' : `Pay KES ${prices[cycle].toLocaleString()} with M-Pesa`}</button>{!subscription && <button className="button button--secondary" type="button" onClick={startTrial} disabled={loading}>Start 14-day free trial</button>}</div></form>
   </div>;
 }
 
