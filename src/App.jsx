@@ -223,7 +223,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
           <div className="global-search"><Search size={16}/><input aria-label="Search books" placeholder="Search anything..." value={query} onChange={e => { setQuery(e.target.value); if (e.target.value) setActivePage('Inventory'); }}/><kbd><Command size={11}/> K</kbd></div>
           <button className="icon-button notification-button" aria-label="Notifications" onClick={() => setActivePage('Notifications')}><Bell size={19}/><i/></button>
           <div className="topbar-divider"/>
-          <div className="date-chip"><CalendarDays size={15}/><span>Oct 22, 2026</span></div>
+          <div className="date-chip"><CalendarDays size={15}/><span>{todayLabel}</span></div>
         </div>
       </header>
 
