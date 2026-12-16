@@ -216,7 +216,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
           </div>
         </div>
 
-        <div className="demo-banner"><div className="demo-banner-icon"><ShieldCheck size={17}/></div><div><strong>Workspace preview</strong><span>Book inventory is connected to the Mctaba API. Reports, notifications, billing and settings are still being migrated.</span></div><button onClick={() => notify('Inventory is connected to the Mctaba API. Other modules are being migrated.')} >Setup guide <ArrowRight size={14}/></button></div>
+        <div className="demo-banner"><div className="demo-banner-icon"><ShieldCheck size={17}/></div><div><strong>Workspace preview</strong><span>Book inventory and circulation are connected to the Mctaba API. Reports, notifications and settings are being completed.</span></div><button onClick={() => notify('Inventory is connected to the Mctaba API. Other modules are being migrated.')} >Setup guide <ArrowRight size={14}/></button></div>
 
         {activePage === 'Overview' && <Overview books={books} setActivePage={setActivePage} notify={notify} range={range} setRange={setRange}/>}
         {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify}/>}
@@ -526,18 +526,64 @@ function Notifications({ notify }) {
 }
 
 function Subscriptions({ notify, library }) {
+  const [subscription, setSubscription] = useState(null);
+  const [cycle, setCycle] = useState('monthly');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const prices = { weekly: 1200, monthly: 3500, yearly: 35000 };
+
+  const refresh = useCallback(async () => {
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/billing`);
+      setSubscription(result.subscription);
+      setError('');
+    } catch (err) { setError(err.message || 'Could not load subscription status.'); }
+  }, [library.id]);
+  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    if (subscription?.paymentStatus !== 'pending') return undefined;
+    const timer = window.setInterval(() => { refresh(); }, 6000);
+    return () => window.clearInterval(timer);
+  }, [subscription?.paymentStatus, refresh]);
+
+  const startTrial = async () => {
+    setLoading(true); setError('');
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/billing/trial`, { method: 'POST', body: {} });
+      setSubscription(result.subscription);
+      notify('Your 14-day Mctaba trial is now active.');
+    } catch (err) { setError(err.message || 'Could not start the free trial.'); }
+    finally { setLoading(false); }
+  };
+
+  const payWithMpesa = async (event) => {
+    event.preventDefault(); setLoading(true); setError('');
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/billing/stk-push`, {
+        method: 'POST', body: { billingCycle: cycle, phoneNumber: phoneNumber.trim() },
+      });
+      notify(result.message || 'M-Pesa prompt sent. Check your phone.');
+      await refresh();
+    } catch (err) { setError(err.message || 'Could not start M-Pesa payment.'); }
+    finally { setLoading(false); }
+  };
+
+  const active = subscription?.status === 'active' || subscription?.status === 'trialing';
   return <div className="subscription-page">
-    <section className="subscription-hero"><div className="subscription-hero-copy"><span className="eyebrow">MCTABA BILLING</span><h2>Your library. Your plan.</h2><p>Subscription management for {library.name} will be connected after the core Laravel API migration is validated.</p></div>
-      <div className="subscription-status-card"><div className="subscription-status-top"><CreditCard size={18}/><span>Current subscription</span></div><strong>Billing setup pending</strong><Badge tone="warning">Not connected</Badge><div className="subscription-status-meta"><span>Payment status</span><strong>No payment will be taken</strong></div></div>
+    <section className="subscription-hero"><div className="subscription-hero-copy"><span className="eyebrow">MCTABA BILLING</span><h2>Your library. Your plan.</h2><p>Manage {library.name}'s subscription and pay securely using Safaricom M-Pesa.</p></div>
+      <div className="subscription-status-card"><div className="subscription-status-top"><CreditCard size={18}/><span>Current subscription</span></div><strong>{subscription?.status ? subscription.status.replaceAll('_', ' ') : 'Loading status…'}</strong><Badge tone={active ? 'success' : 'warning'}>{active ? 'In good standing' : subscription?.paymentStatus || 'Checking'}</Badge><div className="subscription-status-meta"><span>Next renewal / expiry</span><strong>{subscription?.currentPeriodEnd || subscription?.trialEndsAt ? new Date(subscription.currentPeriodEnd || subscription.trialEndsAt).toLocaleDateString() : 'Not scheduled'}</strong></div><button className="button button--secondary" onClick={refresh} disabled={loading}>Refresh status</button></div>
     </section>
-    <div className="subscription-notice"><ShieldCheck size={18}/><div><strong>Secure billing by design</strong><span>Billing is temporarily disabled during the backend migration. No subscription or payment will be created from this screen.</span></div></div>
-    <SectionHeading eyebrow="BILLING CYCLE" title="Plans are being migrated" subtitle="Pricing and verified payment activation will return after the billing API and provider webhooks are tested." />
-    <div className="empty-state"><CreditCard size={28}/><strong>Billing is temporarily unavailable</strong><span>Your library workspace and inventory are separate from this migration step. No billing records have been changed.</span><button className="button button--secondary" onClick={() => notify('Billing will be re-enabled after payment verification tests pass.')}>Why is this disabled?</button></div>
+    <div className="subscription-notice"><ShieldCheck size={18}/><div><strong>Payments verified by Daraja</strong><span>Mctaba activates a paid plan only after Safaricom confirms the M-Pesa transaction. Never share your M-Pesa PIN.</span></div></div>
+    {error && <div className="auth-error" role="alert">{error}</div>}
+    <SectionHeading eyebrow="BILLING CYCLE" title="Choose your plan" subtitle="Prices are in Kenyan shillings (KES)." />
+    <div className="subscription-plans">{Object.entries(prices).map(([key, amount]) => <button key={key} type="button" className={cycle === key ? 'subscription-plan subscription-plan--selected' : 'subscription-plan'} onClick={() => setCycle(key)}><h3>{key.charAt(0).toUpperCase() + key.slice(1)}</h3><p>{key === 'weekly' ? 'Flexible short-term access.' : key === 'monthly' ? 'A balanced option for active libraries.' : 'Best value for long-term use.'}</p><div className='subscription-price'>KES {amount.toLocaleString()} <small>/ {key === 'weekly' ? 'week' : key === 'monthly' ? 'month' : 'year'}</small></div><span className='subscription-select'>{cycle === key ? 'Selected plan' : 'Choose plan'}</span></button>)}</div>
+    <form className="panel settings-panel" onSubmit={payWithMpesa}><div className="panel-heading"><div><h3>Pay with M-Pesa</h3><p>Enter the Safaricom number that should receive the STK Push prompt.</p></div><Badge tone="success">Daraja</Badge></div><div className="settings-fields"><label>M-Pesa phone number<input required inputMode="tel" autoComplete="tel" value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="0712345678 or 254712345678"/></label></div><div className="settings-actions"><button className="button button--primary" type="submit" disabled={loading}>{loading ? 'Sending prompt…' : `Pay KES ${prices[cycle].toLocaleString()} with M-Pesa`}</button>{(!subscription || (!subscription.trialEndsAt && !active)) && <button className="button button--secondary" type="button" onClick={startTrial} disabled={loading}>Start 14-day free trial</button>}</div></form>
   </div>;
 }
 
 function Settings({ notify }) {
-  return <div className="settings-grid"><section className="panel settings-panel"><div className="panel-heading"><div><h3>Library profile</h3><p>Details readers and staff see about your library</p></div><div className="settings-profile-mark"><LibraryBig size={22}/></div></div><div className="settings-fields"><label>Library name<input defaultValue="Greenwood Academy Library"/></label><label>Library type<select defaultValue="School library"><option>School library</option><option>University library</option><option>Public library</option><option>Community library</option><option>Private library</option></select></label><label>Contact email<input defaultValue="library@greenwood.example" type="email"/></label><label>Location<input defaultValue="Nairobi, Kenya"/></label></div><div className="settings-actions"><button className="button button--primary" onClick={() => notify('Library profile editing is not connected yet; no changes were saved.')}>Save changes</button></div></section><section className="panel settings-panel"><div className="panel-heading"><div><h3>Workspace & access</h3><p>Manage security and library preferences</p></div><ShieldCheck size={20} className="muted-icon"/></div><div className="settings-option"><div><strong>Staff & permissions</strong><span>Invite librarians and assign roles</span></div><button className="button button--secondary" onClick={() => notify('Staff invitations are not connected yet. Member access remains controlled by the library owner.')}>Manage <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Loan policy</strong><span>Default loan period and borrowing limits</span></div><button className="button button--secondary" onClick={() => notify('Loan policy settings will be added with circulation workflows.')}>Configure <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Subscription plan</strong><span>Starter preview · billing not connected</span></div><button className="button button--secondary" onClick={() => notify('Subscription plans and payments are planned after core workflows.')}>View plans <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Security & audit</strong><span>Access controls and activity history</span></div><button className="button button--secondary" onClick={() => notify('Tenant access is enforced by the Mctaba API and must pass security tests before production use.')}>Review <ArrowRight size={14}/></button></div></section></div>;
+  return <div className="settings-grid"><section className="panel settings-panel"><div className="panel-heading"><div><h3>Library profile</h3><p>Details readers and staff see about your library</p></div><div className="settings-profile-mark"><LibraryBig size={22}/></div></div><div className="settings-fields"><label>Library name<input defaultValue="Greenwood Academy Library"/></label><label>Library type<select defaultValue="School library"><option>School library</option><option>University library</option><option>Public library</option><option>Community library</option><option>Private library</option></select></label><label>Contact email<input defaultValue="library@greenwood.example" type="email"/></label><label>Location<input defaultValue="Nairobi, Kenya"/></label></div><div className="settings-actions"><button className="button button--primary" onClick={() => notify('Library profile editing is not connected yet; no changes were saved.')}>Save changes</button></div></section><section className="panel settings-panel"><div className="panel-heading"><div><h3>Workspace & access</h3><p>Manage security and library preferences</p></div><ShieldCheck size={20} className="muted-icon"/></div><div className="settings-option"><div><strong>Staff & permissions</strong><span>Invite librarians and assign roles</span></div><button className="button button--secondary" onClick={() => notify('Staff invitations are not connected yet. Member access remains controlled by the library owner.')}>Manage <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Loan policy</strong><span>Default loan period and borrowing limits</span></div><button className="button button--secondary" onClick={() => notify('Loan policy settings will be added with circulation workflows.')}>Configure <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Subscription plan</strong><span>M-Pesa Daraja subscription billing</span></div><button className="button button--secondary" onClick={() => notify('Subscription plans and payments use the M-Pesa Daraja billing API.')}>View plans <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Security & audit</strong><span>Access controls and activity history</span></div><button className="button button--secondary" onClick={() => notify('Tenant access is enforced by the Mctaba API and must pass security tests before production use.')}>Review <ArrowRight size={14}/></button></div></section></div>;
 }
 
 function App() {
