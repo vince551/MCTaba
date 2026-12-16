@@ -43,10 +43,10 @@ insightsRouter.get('/libraries/:libraryId/notifications', async (request, respon
       `INSERT INTO notifications
          (library_id, recipient_user_id, loan_id, notification_type, title, message, scheduled_for)
        SELECT l.library_id, m.user_id, l.id,
-              CASE WHEN l.due_at < CURRENT_DATE THEN 'overdue' ELSE 'due_today' END,
-              CASE WHEN l.due_at < CURRENT_DATE THEN 'Overdue book return' ELSE 'Book due today' END,
+              CASE WHEN l.due_at < CURRENT_DATE THEN 'overdue' WHEN l.due_at < CURRENT_DATE + interval '1 day' THEN 'due_today' ELSE 'due_soon' END,
+              CASE WHEN l.due_at < CURRENT_DATE THEN 'Overdue book return' WHEN l.due_at < CURRENT_DATE + interval '1 day' THEN 'Book due today' ELSE 'Book due tomorrow' END,
               r.name || ' — ' || b.title ||
-                CASE WHEN l.due_at < CURRENT_DATE THEN ' is overdue.' ELSE ' is due back today.' END,
+                CASE WHEN l.due_at < CURRENT_DATE THEN ' is overdue.' WHEN l.due_at < CURRENT_DATE + interval '1 day' THEN ' is due back today.' ELSE ' is due back tomorrow.' END,
               CURRENT_DATE
        FROM loans l
        JOIN readers r ON r.id = l.reader_id AND r.library_id = l.library_id
@@ -56,7 +56,7 @@ insightsRouter.get('/libraries/:libraryId/notifications', async (request, respon
          AND m.status = 'active' AND m.role IN ('owner', 'admin', 'librarian', 'staff')
        WHERE l.library_id = $1 AND l.status = 'active'
          AND ((l.due_at >= CURRENT_DATE AND l.due_at < CURRENT_DATE + interval '1 day')
-           OR l.due_at < CURRENT_DATE)
+           OR l.due_at < CURRENT_DATE + interval '2 days')
        ON CONFLICT (library_id, recipient_user_id, loan_id, notification_type, scheduled_for) DO NOTHING`,
       [request.params.libraryId],
     );
