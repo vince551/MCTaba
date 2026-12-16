@@ -69,3 +69,19 @@ test('circulation endpoints require an authenticated Supabase session', async ()
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
 });
+
+test('billing endpoints require an authenticated Supabase session', async () => {
+  const response = await fetch(`${baseUrl}/api/libraries/24537883-9e7f-4e42-8e88-0d98e34e1f3b/billing`);
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
+});
+
+test('IntaSend webhook fails closed while its secrets are not configured', async () => {
+  const response = await fetch(`${baseUrl}/webhooks/intasend`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ topic: 'collection_event', state: 'COMPLETE' }),
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: 'Payment webhook is not configured.' });
+});
