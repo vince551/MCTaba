@@ -78,6 +78,8 @@ function Dashboard({ user, library, onSwitchLibrary }) {
   const [toast, setToast] = useState('');
   const [newBook, setNewBook] = useState({ title: '', author: '', category: 'Literature', isbn: '', copies: '1' });
   const [range, setRange] = useState('This week');
+  const [dashboard, setDashboard] = useState(null);
+  const [dashboardLoading, setDashboardLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,6 +95,24 @@ function Dashboard({ user, library, onSwitchLibrary }) {
     loadBooks();
     return () => { cancelled = true; };
   }, [library?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadDashboard() {
+      if (!library?.id || activePage !== 'Overview') return;
+      setDashboardLoading(true);
+      try {
+        const result = await apiRequest(`/api/libraries/${library.id}/dashboard`);
+        if (!cancelled) setDashboard(result.data || null);
+      } catch (error) {
+        if (!cancelled) setToast(error.message || 'Could not load live dashboard metrics.');
+      } finally {
+        if (!cancelled) setDashboardLoading(false);
+      }
+    }
+    loadDashboard();
+    return () => { cancelled = true; };
+  }, [library?.id, activePage]);
 
   const filteredBooks = useMemo(() => books.filter(book =>
     [book.title, book.author, book.category, book.isbn].some(value => value.toLowerCase().includes(query.toLowerCase()))
@@ -216,9 +236,9 @@ function Dashboard({ user, library, onSwitchLibrary }) {
           </div>
         </div>
 
-        <div className="demo-banner"><div className="demo-banner-icon"><ShieldCheck size={17}/></div><div><strong>Workspace preview</strong><span>Book inventory and circulation are connected to the Mctaba API. Reports, notifications and settings are being completed.</span></div><button onClick={() => notify('Inventory is connected to the Mctaba API. Other modules are being migrated.')} >Setup guide <ArrowRight size={14}/></button></div>
+        
 
-        {activePage === 'Overview' && <Overview books={books} setActivePage={setActivePage} notify={notify} range={range} setRange={setRange}/>}
+        {activePage === 'Overview' && <Overview books={books} dashboard={dashboard} loading={dashboardLoading} setActivePage={setActivePage} notify={notify} range={range} setRange={setRange}/>}
         {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify}/>}
         {activePage === 'Circulation' && <Circulation notify={notify} library={library} user={user} />}
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
@@ -227,7 +247,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Settings' && <Settings notify={notify}/>}
         {activePage === 'Subscriptions' && <Subscriptions notify={notify} library={library} />}
       </div>
-      <footer className="app-footer"><span>© 2026 Mctaba</span><span><span className="footer-status"/> All systems previewing normally</span><span>Made for the love of libraries <BookOpen size={13}/></span></footer>
+      <footer className="app-footer"><span>© 2026 Mctaba</span><span><span className="footer-status"/> Workspace connected</span><span>Made for the love of libraries <BookOpen size={13}/></span></footer>
     </main>
 
     {showAddBook && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowAddBook(false); }}>
@@ -244,45 +264,44 @@ function Dashboard({ user, library, onSwitchLibrary }) {
   </div>;
 }
 
-function Overview({ books, setActivePage, notify, range, setRange }) {
+function Overview({ books, dashboard, loading, setActivePage, notify, range, setRange }) {
+  const metrics = dashboard || {};
   const stats = [
-    { label: 'Books in collection', value: '2,480', delta: '+8.2%', detail: 'vs. last month', icon: BookOpen, color: 'green', trend: 'up' },
-    { label: 'Active members', value: '342', delta: '+12.5%', detail: 'vs. last month', icon: Users, color: 'purple', trend: 'up' },
-    { label: 'Currently on loan', value: '186', delta: '+4.3%', detail: 'vs. last week', icon: ArrowLeftRight, color: 'orange', trend: 'up' },
-    { label: 'Overdue returns', value: '12', delta: '3 need attention', detail: 'past due date', icon: Clock3, color: 'red', trend: 'down' },
+    { label: 'Books in collection', value: Number(metrics.copies || 0).toLocaleString(), detail: `${Number(metrics.titles || 0).toLocaleString()} unique titles`, icon: BookOpen, color: 'green' },
+    { label: 'Active members', value: Number(metrics.active_readers || 0).toLocaleString(), detail: `${Number(metrics.total_readers || 0).toLocaleString()} registered readers`, icon: Users, color: 'purple' },
+    { label: 'Currently on loan', value: Number(metrics.active_loans || 0).toLocaleString(), detail: `${Number(metrics.issued_this_week || 0)} checkouts this week`, icon: ArrowLeftRight, color: 'orange' },
+    { label: 'Overdue returns', value: Number(metrics.overdue_loans || 0).toLocaleString(), detail: `${Number(metrics.due_today || 0)} due today`, icon: Clock3, color: 'red' },
   ];
+  const activity = metrics.activity || [];
   return <>
-    <div className="stats-grid">{stats.map((stat, i) => { const Icon = stat.icon; return <article className="stat-card" key={stat.label}><div className="stat-top"><span>{stat.label}</span><div className={`stat-icon stat-icon--${stat.color}`}><Icon size={18}/></div></div><div className="stat-value">{stat.value}</div><div className="stat-bottom">{i === 3 ? <span className="stat-alert"><CircleAlert size={13}/>{stat.delta}</span> : <span className="stat-positive"><ArrowUpRight size={14}/>{stat.delta}</span>}<span className="stat-detail">{stat.detail}</span></div><div className={`stat-sparkline stat-sparkline--${stat.color}`}><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/></div></article>; })}</div>
-
+    <div className="stats-grid">{stats.map((stat) => { const Icon = stat.icon; return <article className="stat-card" key={stat.label}><div className="stat-top"><span>{stat.label}</span><div className={`stat-icon stat-icon--${stat.color}`}><Icon size={18}/></div></div><div className="stat-value">{loading ? '—' : stat.value}</div><div className="stat-bottom"><span className={stat.color === 'red' && Number(metrics.overdue_loans) > 0 ? 'stat-alert' : 'stat-detail'}>{loading ? 'Loading live records…' : stat.detail}</span></div><div className={`stat-sparkline stat-sparkline--${stat.color}`}><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/></div></article>; })}</div>
     <div className="dashboard-grid">
       <section className="panel activity-panel">
-        <div className="panel-heading"><div><h3>Circulation activity</h3><p>Books issued and returned over time</p></div><select className="select-compact" value={range} onChange={e => setRange(e.target.value)}><option>This week</option><option>This month</option><option>This year</option></select></div>
-        <div className="chart-legend"><span><i className="legend-dot legend-dot--issued"/> Issued</span><span><i className="legend-dot legend-dot--returned"/> Returned</span><span className="chart-total"><strong>137</strong><small>total this week</small></span></div>
-        <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={weeklyActivity} barGap={5} margin={{ top: 12, right: 4, left: -22, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0ed"/><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#8b948e', fontSize: 12 }} dy={10}/><YAxis axisLine={false} tickLine={false} tick={{ fill: '#8b948e', fontSize: 11 }} ticks={[0,10,20,30,40]}/><Tooltip cursor={{ fill: '#f5f7f5' }} contentStyle={{ border: '1px solid #e6eae6', borderRadius: 12, fontSize: 12 }}/><Bar dataKey="issued" name="Issued" fill="#245c4b" radius={[5,5,0,0]} maxBarSize={18}/><Bar dataKey="returned" name="Returned" fill="#b8d7c9" radius={[5,5,0,0]} maxBarSize={18}/></BarChart></ResponsiveContainer></div>
+        <div className="panel-heading"><div><h3>Circulation activity</h3><p>Actual checkouts and returns over the last seven days</p></div><span className="badge badge--success">Live records</span></div>
+        <div className="chart-legend"><span><i className="legend-dot legend-dot--issued"/> Issued</span><span><i className="legend-dot legend-dot--returned"/> Returned</span><span className="chart-total"><strong>{Number(metrics.issued_this_week || 0) + Number(metrics.returned_this_week || 0)}</strong><small>movements this week</small></span></div>
+        <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={activity} barGap={5} margin={{ top: 12, right: 4, left: -22, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0ed"/><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#8b948e', fontSize: 12 }} dy={10}/><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#8b948e', fontSize: 11 }}/><Tooltip cursor={{ fill: '#f5f7f5' }} contentStyle={{ border: '1px solid #e6eae6', borderRadius: 12, fontSize: 12 }}/><Bar dataKey="issued" name="Issued" fill="#245c4b" radius={[5,5,0,0]} maxBarSize={18}/><Bar dataKey="returned" name="Returned" fill="#b8d7c9" radius={[5,5,0,0]} maxBarSize={18}/></BarChart></ResponsiveContainer></div>
+        {!loading && activity.every((day) => !day.issued && !day.returned) && <div className="empty-state"><ArrowLeftRight size={24}/><strong>No circulation activity yet</strong><span>Checkout and return transactions will appear here.</span></div>}
       </section>
-
       <section className="panel attention-panel">
-        <div className="panel-heading"><div><h3>Needs your attention <span className="attention-count">3</span></h3><p>A few things to keep moving</p></div><button className="text-link" onClick={() => setActivePage('Circulation')}>View all <ArrowRight size={14}/></button></div>
+        <div className="panel-heading"><div><h3>Needs your attention</h3><p>Based on current library records</p></div><button className="text-link" onClick={() => setActivePage('Circulation')}>View loans <ArrowRight size={14}/></button></div>
         <div className="attention-list">
-          <div className="attention-item"><div className="attention-symbol attention-symbol--red"><Clock3 size={17}/></div><div className="attention-copy"><strong>12 overdue books</strong><span>Some books are past their due date.</span><button onClick={() => setActivePage('Circulation')}>Review overdue loans <ArrowRight size={13}/></button></div></div>
-          <div className="attention-item"><div className="attention-symbol attention-symbol--orange"><BookMarked size={17}/></div><div className="attention-copy"><strong>4 titles running low</strong><span>Consider reviewing these collections.</span><button onClick={() => setActivePage('Inventory')}>Check inventory <ArrowRight size={13}/></button></div></div>
-          <div className="attention-item"><div className="attention-symbol attention-symbol--purple"><Users size={17}/></div><div className="attention-copy"><strong>3 new member requests</strong><span>New readers are waiting for approval.</span><button onClick={() => setActivePage('Members')}>Review requests <ArrowRight size={13}/></button></div></div>
+          <div className="attention-item"><div className="attention-symbol attention-symbol--red"><Clock3 size={17}/></div><div className="attention-copy"><strong>{Number(metrics.overdue_loans || 0)} overdue loans</strong><span>Active loans past their due date.</span><button onClick={() => setActivePage('Circulation')}>Review overdue loans <ArrowRight size={13}/></button></div></div>
+          <div className="attention-item"><div className="attention-symbol attention-symbol--orange"><BookMarked size={17}/></div><div className="attention-copy"><strong>{books.filter((book) => book.available > 0 && book.available <= 3).length} titles running low</strong><span>Three or fewer available copies.</span><button onClick={() => setActivePage('Inventory')}>Check inventory <ArrowRight size={13}/></button></div></div>
+          <div className="attention-item"><div className="attention-symbol attention-symbol--purple"><Users size={17}/></div><div className="attention-copy"><strong>{Number(metrics.due_today || 0)} books due today</strong><span>Returns expected before the end of today.</span><button onClick={() => setActivePage('Circulation')}>Review due loans <ArrowRight size={13}/></button></div></div>
         </div>
       </section>
     </div>
-
     <section className="panel books-panel">
-      <div className="panel-heading"><div><h3>Popular in your library</h3><p>Titles readers are checking out most</p></div><button className="text-link" onClick={() => setActivePage('Inventory')}>View inventory <ArrowRight size={14}/></button></div>
-      <div className="popular-books">{books.slice(0, 4).map((book, i) => <div className="popular-book" key={book.id}><div className={`book-cover book-cover--${book.color}`}><span>{book.title.split(' ').slice(0,3).map(w => w[0]).join('')}</span><small>{book.category}</small></div><div className="popular-book-info"><strong>{book.title}</strong><span>{book.author}</span><div className="book-meta"><span>{book.available} available</span><span className="book-meta-separator">·</span><span>{book.copies} copies</span></div></div><button className="icon-button book-more" aria-label={`More options for ${book.title}`} onClick={() => notify(`Selected ${book.title}. Book actions will be available with live data.`)}><Ellipsis size={18}/></button></div>)}</div>
+      <div className="panel-heading"><div><h3>Recently added to your library</h3><p>Latest titles in the live catalogue</p></div><button className="text-link" onClick={() => setActivePage('Inventory')}>View inventory <ArrowRight size={14}/></button></div>
+      <div className="popular-books">{books.slice(0, 4).map((book) => <div className="popular-book" key={book.id}><div className={`book-cover book-cover--${book.color}`}><span>{book.title.split(' ').slice(0,3).map(w => w[0]).join('')}</span><small>{book.category}</small></div><div className="popular-book-info"><strong>{book.title}</strong><span>{book.author}</span><div className="book-meta"><span>{book.available} available</span><span className="book-meta-separator">·</span><span>{book.copies} copies</span></div></div></div>)}</div>
+      {books.length === 0 && <div className="empty-state"><BookOpen size={24}/><strong>No books in this catalogue yet</strong><span>Add the first title to start building your collection.</span></div>}
     </section>
-
     <div className="bottom-grid">
-      <section className="panel mini-panel"><div className="panel-heading"><div><h3>Quick actions</h3><p>Common tasks, right at hand</p></div><Sparkles size={18} className="muted-icon"/></div><div className="quick-actions"><button onClick={() => notify('Use “Add a book” to add a title to the catalogue.')}><span className="quick-icon quick-icon--green"><Plus size={17}/></span><span><strong>Add new book</strong><small>Expand your collection</small></span><ArrowRight size={15}/></button><button onClick={() => setActivePage('Members')}><span className="quick-icon quick-icon--purple"><Users size={17}/></span><span><strong>Register a member</strong><small>Welcome a new reader</small></span><ArrowRight size={15}/></button><button onClick={() => setActivePage('Circulation')}><span className="quick-icon quick-icon--orange"><ArrowLeftRight size={17}/></span><span><strong>Issue or return</strong><small>Manage book movement</small></span><ArrowRight size={15}/></button></div></section>
+      <section className="panel mini-panel"><div className="panel-heading"><div><h3>Quick actions</h3><p>Common tasks, right at hand</p></div><Sparkles size={18} className="muted-icon"/></div><div className="quick-actions"><button onClick={() => setActivePage('Inventory')}><span className="quick-icon quick-icon--green"><Plus size={17}/></span><span><strong>Add new book</strong><small>Expand your collection</small></span><ArrowRight size={15}/></button><button onClick={() => setActivePage('Members')}><span className="quick-icon quick-icon--purple"><Users size={17}/></span><span><strong>Register a member</strong><small>Welcome a new reader</small></span><ArrowRight size={15}/></button><button onClick={() => setActivePage('Circulation')}><span className="quick-icon quick-icon--orange"><ArrowLeftRight size={17}/></span><span><strong>Issue or return</strong><small>Manage book movement</small></span><ArrowRight size={15}/></button></div></section>
       <section className="quote-card"><div className="quote-mark">“</div><blockquote>A library is not a luxury but one of the necessities of life.</blockquote><div className="quote-author"><span/> Henry Ward Beecher</div><div className="quote-decoration"><BookOpen size={94}/></div></section>
     </div>
   </>;
 }
-
 function Inventory({ books, query, setQuery, onAdd, onExport, notify }) {
   return <><div className="inventory-toolbar"><div className="inventory-search"><Search size={17}/><input placeholder="Search title, author, ISBN..." value={query} onChange={e => setQuery(e.target.value)}/><kbd>/</kbd></div><button className="button button--secondary" onClick={() => notify('Category filters will be connected to the live catalogue.')}><Filter size={15}/> Filters</button><button className="button button--secondary" onClick={onExport}><Download size={15}/> Export</button><button className="button button--primary" onClick={onAdd}><Plus size={16}/> Add a book</button></div><section className="panel table-panel"><div className="panel-heading"><div><h3>All books <span className="subtle-count">{books.length}</span></h3><p>Manage titles in your collection</p></div><button className="icon-button" aria-label="More inventory actions" onClick={() => notify('More inventory actions are coming soon.')}><Ellipsis size={20}/></button></div><div className="table-scroll"><table><thead><tr><th>BOOK</th><th>ISBN</th><th>CATEGORY</th><th>COPIES</th><th>AVAILABILITY</th><th/></tr></thead><tbody>{books.map(book => <tr key={book.id}><td><div className="table-book"><div className={`table-book-cover book-cover--${book.color}`}><BookOpen size={17}/></div><div><strong>{book.title}</strong><span>{book.author}</span></div></div></td><td className="isbn-cell">{book.isbn}</td><td><span className="category-pill">{book.category}</span></td><td><strong>{book.copies}</strong></td><td><div className="availability-cell"><span className="availability-track"><i style={{ width: `${book.copies ? (book.available / book.copies) * 100 : 0}%` }}/></span><span>{book.available}/{book.copies}</span></div></td><td><button className="icon-button" aria-label={`Book actions for ${book.title}`} onClick={() => notify(`Book actions for “${book.title}” will be enabled with live data.`)}><Ellipsis size={18}/></button></td></tr>)}</tbody></table>{books.length === 0 && <div className="empty-state"><BookOpen size={28}/><strong>No books found</strong><span>Try a different search or add a new book.</span></div>}</div><div className="table-footer"><span>Showing {books.length} {books.length === 1 ? 'title' : 'titles'}</span><span>Live Mctaba inventory</span></div></section></>;
 }
