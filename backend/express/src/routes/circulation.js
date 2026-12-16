@@ -10,6 +10,7 @@ const checkoutSchema = z.object({
   reader_id: uuidSchema,
   due_at: z.string().datetime({ offset: true }),
 });
+const renewSchema = z.object({ due_at: z.string().datetime({ offset: true }) });
 
 async function getMembership(libraryId, userId) {
   const result = await pool.query(
@@ -164,6 +165,72 @@ circulationRouter.post('/libraries/:libraryId/loans/checkout', async (request, r
     if (error.code === '23505') {
       return response.status(409).json({ error: 'This physical copy already has an active loan.' });
     }
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+
+circulationRouter.post('/libraries/:libraryId/loans/:loanId/renew', async (request, response, next) => {
+  if (!validLibraryId(request, response)) return;
+  if (!uuidSchema.safeParse(request.params.loanId).success) {
+    return response.status(400).json({ error: 'A valid loan ID is required.' });
+  }
+  const parsed = renewSchema.safeParse(request.body);
+  if (!parsed.success || new Date(parsed.data?.due_at || 0).getTime() <= Date.now()) {
+    return response.status(400).json({ error: 'Choose a valid future due date.' });
+  }
+  let membership;
+  try {
+    membership = await getMembership(request.params.libraryId, request.user.id);
+  } catch (error) {
+    return next(error);
+  }
+  if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
+  if (!canManage(membership.role)) {
+    return response.status(403).json({ error: 'You do not have permission to renew loans.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const selected = await client.query(
+      `SELECT id, due_at, status FROM loans
+       WHERE id = $1 AND library_id = $2 FOR UPDATE`,
+      [request.params.loanId, request.params.libraryId],
+    );
+    const loan = selected.rows[0];
+    if (!loan) {
+      await client.query('ROLLBACK');
+      return response.status(404).json({ error: 'Loan record not found.' });
+    }
+    if (loan.status !== 'active') {
+      await client.query('ROLLBACK');
+      return response.status(409).json({ error: 'Returned loans cannot be renewed.' });
+    }
+    const nextDueAt = new Date(parsed.data.due_at);
+    if (nextDueAt <= new Date(loan.due_at)) {
+      await client.query('ROLLBACK');
+      return response.status(400).json({ error: 'The new due date must be later than the current due date.' });
+    }
+    const updated = await client.query(
+      `UPDATE loans SET due_at = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND library_id = $3
+       RETURNING id, due_at, status`,
+      [nextDueAt.toISOString(), loan.id, request.params.libraryId],
+    );
+    await client.query(
+      `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id, metadata)
+       VALUES ($1, $2, 'loan.renewed', 'loan', $3, $4::jsonb)`,
+      [request.params.libraryId, request.user.id, loan.id, JSON.stringify({
+        previous_due_at: loan.due_at, new_due_at: nextDueAt.toISOString(),
+      })],
+    );
+    await client.query('COMMIT');
+    return response.status(200).json({ data: updated.rows[0] });
+  } catch (error) {
+    await client.query('ROLLBACK');
     return next(error);
   } finally {
     client.release();
