@@ -78,6 +78,11 @@ test('notifications and reports require an authenticated Supabase session', asyn
   assert.equal(reports.status, 401);
 });
 
+test('activity log requires an authenticated Supabase session', async () => {
+  const response = await fetch('${baseUrl}/api/libraries/24537883-9e7f-4e42-8e88-0d98e34e1f3b/audit-logs');
+  assert.equal(response.status, 401);
+});
+
 test('billing endpoints require an authenticated Supabase session', async () => {
   const response = await fetch(`${baseUrl}/api/libraries/24537883-9e7f-4e42-8e88-0d98e34e1f3b/billing`);
   assert.equal(response.status, 401);
