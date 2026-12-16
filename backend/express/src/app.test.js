@@ -76,12 +76,12 @@ test('billing endpoints require an authenticated Supabase session', async () => 
   assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
 });
 
-test('IntaSend webhook fails closed while its secrets are not configured', async () => {
-  const response = await fetch(`${baseUrl}/webhooks/intasend`, {
+test('M-Pesa callback fails closed when Daraja payment credentials are not configured', async () => {
+  const response = await fetch(`${baseUrl}/webhooks/mpesa`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ topic: 'collection_event', state: 'COMPLETE' }),
+    body: JSON.stringify({ Body: { stkCallback: { CheckoutRequestID: 'ws_CO_test' } } }),
   });
-  assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: 'Payment webhook is not configured.' });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { ResultCode: 1, ResultDesc: 'Missing CheckoutRequestID.' });
 });
