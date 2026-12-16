@@ -40,10 +40,14 @@ readersRouter.get('/libraries/:libraryId/readers', async (request, response, nex
     if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
 
     const result = await pool.query(
-      `SELECT id, name, email, type, status, created_at
-       FROM readers
-       WHERE library_id = $1
-       ORDER BY created_at DESC, name ASC`,
+      `SELECT r.id, r.name, r.email, r.type, r.status, r.created_at,
+              COUNT(l.id) FILTER (WHERE l.status = 'active')::int AS active_loans,
+              COUNT(l.id)::int AS total_loans
+       FROM readers r
+       LEFT JOIN loans l ON l.reader_id = r.id AND l.library_id = r.library_id
+       WHERE r.library_id = $1
+       GROUP BY r.id
+       ORDER BY r.created_at DESC, r.name ASC`,
       [request.params.libraryId],
     );
     return response.status(200).json({ data: result.rows });
