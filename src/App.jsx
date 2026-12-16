@@ -533,14 +533,19 @@ function Subscriptions({ notify, library }) {
   const [error, setError] = useState('');
   const prices = { weekly: 1200, monthly: 3500, yearly: 35000 };
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     try {
       const result = await apiRequest(`/api/libraries/${library.id}/billing`);
       setSubscription(result.subscription);
       setError('');
     } catch (err) { setError(err.message || 'Could not load subscription status.'); }
-  };
-  useEffect(() => { refresh(); }, [library.id]);
+  }, [library.id]);
+  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    if (subscription?.paymentStatus !== 'pending') return undefined;
+    const timer = window.setInterval(() => { refresh(); }, 6000);
+    return () => window.clearInterval(timer);
+  }, [subscription?.paymentStatus, refresh]);
 
   const startTrial = async () => {
     setLoading(true); setError('');
@@ -572,8 +577,8 @@ function Subscriptions({ notify, library }) {
     <div className="subscription-notice"><ShieldCheck size={18}/><div><strong>Payments verified by Daraja</strong><span>Mctaba activates a paid plan only after Safaricom confirms the M-Pesa transaction. Never share your M-Pesa PIN.</span></div></div>
     {error && <div className="auth-error" role="alert">{error}</div>}
     <SectionHeading eyebrow="BILLING CYCLE" title="Choose your plan" subtitle="Prices are in Kenyan shillings (KES)." />
-    <div className="subscription-plans">{Object.entries(prices).map(([key, amount]) => <button key={key} type="button" className={cycle === key ? 'plan-card plan-card--selected' : 'plan-card'} onClick={() => setCycle(key)}><span>{key.charAt(0).toUpperCase() + key.slice(1)}</span><strong>KES {amount.toLocaleString()}</strong><small>{key === 'weekly' ? '7 days' : key === 'monthly' ? '30 days' : '365 days'}</small></button>)}</div>
-    <form className="panel settings-panel" onSubmit={payWithMpesa}><div className="panel-heading"><div><h3>Pay with M-Pesa</h3><p>Enter the Safaricom number that should receive the STK Push prompt.</p></div><Badge tone="success">Daraja</Badge></div><div className="settings-fields"><label>M-Pesa phone number<input required inputMode="tel" autoComplete="tel" value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="0712345678 or 254712345678"/></label></div><div className="settings-actions"><button className="button button--primary" type="submit" disabled={loading}>{loading ? 'Sending prompt…' : `Pay KES ${prices[cycle].toLocaleString()} with M-Pesa`}</button>{!subscription && <button className="button button--secondary" type="button" onClick={startTrial} disabled={loading}>Start 14-day free trial</button>}</div></form>
+    <div className="subscription-plans">{Object.entries(prices).map(([key, amount]) => <button key={key} type="button" className={cycle === key ? 'subscription-plan subscription-plan--selected' : 'subscription-plan'} onClick={() => setCycle(key)}><h3>{key.charAt(0).toUpperCase() + key.slice(1)}</h3><p>{key === 'weekly' ? 'Flexible short-term access.' : key === 'monthly' ? 'A balanced option for active libraries.' : 'Best value for long-term use.'}</p><div className='subscription-price'>KES {amount.toLocaleString()} <small>/ {key === 'weekly' ? 'week' : key === 'monthly' ? 'month' : 'year'}</small></div><span className='subscription-select'>{cycle === key ? 'Selected plan' : 'Choose plan'}</span></button>)}</div>
+    <form className="panel settings-panel" onSubmit={payWithMpesa}><div className="panel-heading"><div><h3>Pay with M-Pesa</h3><p>Enter the Safaricom number that should receive the STK Push prompt.</p></div><Badge tone="success">Daraja</Badge></div><div className="settings-fields"><label>M-Pesa phone number<input required inputMode="tel" autoComplete="tel" value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="0712345678 or 254712345678"/></label></div><div className="settings-actions"><button className="button button--primary" type="submit" disabled={loading}>{loading ? 'Sending prompt…' : `Pay KES ${prices[cycle].toLocaleString()} with M-Pesa`}</button>{(!subscription || (!subscription.trialEndsAt && !active)) && <button className="button button--secondary" type="button" onClick={startTrial} disabled={loading}>Start 14-day free trial</button>}</div></form>
   </div>;
 }
 
