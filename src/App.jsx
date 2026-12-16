@@ -79,7 +79,8 @@ function Dashboard({ user, library, onSwitchLibrary }) {
   const [newBook, setNewBook] = useState({ title: '', author: '', category: 'Literature', isbn: '', copies: '1' });
   const [range, setRange] = useState('This week');
   const [dashboard, setDashboard] = useState(null);
-  const [dashboardLoading, setDashboardLoading] = useState(true);\n  const todayLabel = new Intl.DateTimeFormat('en-KE', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const todayLabel = new Intl.DateTimeFormat('en-KE', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
 
   useEffect(() => {
     let cancelled = false;
