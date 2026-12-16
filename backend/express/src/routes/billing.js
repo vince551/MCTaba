@@ -24,11 +24,11 @@ function subscriptionView(row) {
 }
 
 function normalizePhone(value) {
-  const digits = String(value || '').replace(/[\\s()+-]/g, '');
+  const digits = String(value || '').replace(/[\s()+-]/g, '');
   const phone = digits.startsWith('0') ? '254' + digits.slice(1)
     : digits.startsWith('7') || digits.startsWith('1') ? '254' + digits
       : digits;
-  if (!/^254[71]\\d{8}$/.test(phone)) {
+  if (!/^254[71]\d{8}$/.test(phone)) {
     const error = new Error('Enter a valid Kenyan M-Pesa number, e.g. 0712345678.');
     error.status = 400;
     throw error;
@@ -175,6 +175,7 @@ billingRouter.post('/libraries/:libraryId/billing/stk-push', async (request, res
       "INSERT INTO subscription_payments (api_ref, library_id, owner_user_id, provider, billing_cycle, amount_minor, currency, status) VALUES ($1, $2, $3, 'daraja', $4, $5, 'KES', 'pending')",
       [apiRef, request.params.libraryId, request.user.id, cycle, amount * 100],
     );
+
 
     const timestamp = darajaTimestamp();
     const password = Buffer.from(env.MPESA_SHORTCODE + env.MPESA_PASSKEY + timestamp).toString('base64');
