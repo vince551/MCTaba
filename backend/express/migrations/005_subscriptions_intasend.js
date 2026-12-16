@@ -28,8 +28,8 @@ export async function up(pgm) {
     api_ref: { type: 'varchar(180)', primaryKey: true },
     library_id: { type: 'uuid', notNull: true, references: 'libraries(id)', onDelete: 'CASCADE' },
     owner_user_id: { type: 'uuid', notNull: true, references: 'users(id)', onDelete: 'RESTRICT' },
-    provider: { type: 'varchar(24)', notNull: true, default: 'intasend' },
-    checkout_id: { type: 'varchar(180)', notNull: true },
+    provider: { type: 'varchar(24)', notNull: true, default: 'daraja' },
+    checkout_id: { type: 'varchar(180)' },
     invoice_id: { type: 'varchar(180)' },
     billing_cycle: { type: 'varchar(16)', notNull: true },
     amount_minor: { type: 'integer', notNull: true },
@@ -45,6 +45,7 @@ export async function up(pgm) {
   pgm.addConstraint('subscription_payments', 'subscription_payments_cycle_check', { check: "billing_cycle IN ('weekly', 'monthly', 'yearly')" });
   pgm.createIndex('subscription_payments', ['library_id', 'created_at'], { name: 'subscription_payments_library_created_idx' });
   pgm.createIndex('subscription_payments', 'invoice_id', { name: 'subscription_payments_invoice_unique', unique: true, where: 'invoice_id IS NOT NULL' });
+  pgm.createIndex('subscription_payments', 'checkout_id', { name: 'subscription_payments_checkout_unique', unique: true, where: 'checkout_id IS NOT NULL' });
 }
 
 export async function down(pgm) {
