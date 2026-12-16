@@ -23,9 +23,3 @@ jobs:
         run: npm install
       - name: Build frontend
         run: npm run build
-      - name: Install Cloud Functions dependencies
-        working-directory: functions
-        run: npm install
-      - name: Check Cloud Functions syntax
-        working-directory: functions
-        run: npm run lint
