@@ -316,6 +316,7 @@ function Circulation({ notify, library, user }) {
   const [selectedReader, setSelectedReader] = useState('');
   const [dueAt, setDueAt] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 16));
   const [saving, setSaving] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -410,6 +411,27 @@ function Circulation({ notify, library, user }) {
     }
   };
 
+  const renewLoan = async (loanId) => {
+    const loan = loans.find((item) => String(item.id) === String(loanId));
+    const currentDue = loan?.dueAt?.toDate ? loan.dueAt.toDate() : null;
+    const base = currentDue && currentDue > new Date() ? currentDue : new Date();
+    const nextDue = new Date(base.getTime() + 14 * 86400000);
+    setSaving(true);
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/loans/${loanId}/renew`, {
+        method: 'POST', body: { due_at: nextDue.toISOString() },
+      });
+      setLoans((current) => current.map((item) => String(item.id) === String(loanId)
+        ? { ...item, due_at: result.data.due_at, dueAt: { toDate: () => new Date(result.data.due_at) } }
+        : item));
+      notify('Loan renewed for 14 more days. The change was recorded in the audit log.');
+    } catch (error) {
+      notify(error.message || 'Could not renew this loan.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return <>
     <div className="stats-grid stats-grid--three">
       <article className="stat-card"><div className="stat-top"><span>Active loans</span><div className="stat-icon stat-icon--green"><ArrowLeftRight size={18}/></div></div><div className="stat-value">{activeLoans.length}</div><div className="stat-bottom"><span className="stat-detail">Currently borrowed</span></div></article>
@@ -428,18 +450,18 @@ function Circulation({ notify, library, user }) {
       <div className="modal-actions"><button className="button button--secondary" type="button" onClick={() => setShowCheckout(false)}>Cancel</button><button className="button button--primary" type="submit" disabled={saving || !availableCopies.length || !readers.some((reader) => reader.status === 'active')}><ScanLine size={16}/>{saving ? 'Processing…' : 'Confirm checkout'}</button></div>
     </form>}
     <section className="panel table-panel">
-      <div className="panel-heading"><div><h3>Current loans <span className="subtle-count">{activeLoans.length}</span></h3><p>Live circulation records for {library.name}</p></div><button className="button button--primary" onClick={() => setShowCheckout((open) => !open)}><ScanLine size={16}/> New checkout</button></div>
+      <div className="panel-heading"><div><h3>{showHistory ? 'Loan history' : 'Current loans'} <span className="subtle-count">{showHistory ? loans.length : activeLoans.length}</span></h3><p>Live circulation records for {library.name}</p></div><div className="panel-actions"><button className="button button--secondary" onClick={() => setShowHistory((value) => !value)}>{showHistory ? 'Current loans' : 'View history'}</button><button className="button button--primary" onClick={() => setShowCheckout((open) => !open)}><ScanLine size={16}/> New checkout</button></div></div>
       <div className="table-scroll"><table><thead><tr><th>BOOK & MEMBER</th><th>DUE DATE</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
-        {activeLoans.map((loan, index) => {
+        {(showHistory ? loans : activeLoans).map((loan, index) => {
           const book = bookById.get(loan.bookId);
           const reader = readerById.get(loan.readerId);
           const due = loan.dueAt?.toDate ? loan.dueAt.toDate() : null;
           const isOverdue = due && due.getTime() < Date.now();
           const isDueToday = due && due.toDateString() === new Date().toDateString();
-          return <tr key={loan.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{(reader?.name || 'R').split(/\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div><strong>{book?.title || 'Book title unavailable'}</strong><span>{reader?.name || 'Reader unavailable'}</span></div></div></td><td>{due ? due.toLocaleString() : 'No due date'}</td><td><Badge tone={isOverdue ? 'danger' : isDueToday ? 'warning' : 'success'}>{isOverdue ? 'Overdue' : isDueToday ? 'Due today' : 'On loan'}</Badge></td><td><button className="text-link" disabled={saving} onClick={() => returnLoan(loan.id)}>Process return <ArrowRight size={13}/></button></td></tr>;
+          return <tr key={loan.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{(reader?.name || 'R').split(/\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div><strong>{book?.title || 'Book title unavailable'}</strong><span>{reader?.name || 'Reader unavailable'}</span></div></div></td><td>{due ? due.toLocaleString() : 'No due date'}</td><td><Badge tone={loan.status === 'returned' ? 'neutral' : isOverdue ? 'danger' : isDueToday ? 'warning' : 'success'}>{loan.status === 'returned' ? 'Returned' : isOverdue ? 'Overdue' : isDueToday ? 'Due today' : 'On loan'}</Badge></td><td>{loan.status === 'active' ? <div className="table-actions"><button className="text-link" disabled={saving} onClick={() => renewLoan(loan.id)}>Renew 14 days</button><button className="text-link" disabled={saving} onClick={() => returnLoan(loan.id)}>Return <ArrowRight size={13}/></button></div> : <span className="muted-copy">{loan.returned_at ? `Returned ${new Date(loan.returned_at).toLocaleDateString()}` : '—'}</span>}</td></tr>;
         })}
-      </tbody></table>{activeLoans.length === 0 && <div className="empty-state"><ArrowLeftRight size={28}/><strong>No active loans</strong><span>Use New checkout to issue an available copy to a registered reader.</span></div>}</div>
-      <div className="table-footer"><span>{activeLoans.length} active {activeLoans.length === 1 ? 'loan' : 'loans'}</span><span>Live Mctaba API transactions</span></div>
+      </tbody></table>{(showHistory ? loans : activeLoans).length === 0 && <div className="empty-state"><ArrowLeftRight size={28}/><strong>{showHistory ? 'No loan history yet' : 'No active loans'}</strong><span>{showHistory ? 'Completed and active loans will appear here.' : 'Use New checkout to issue an available copy to a registered reader.'}</span></div>}</div>
+      <div className="table-footer"><span>{activeLoans.length} active · {loans.filter((loan) => loan.status === 'returned').length} returned</span><span>Live Mctaba API transactions</span></div>
     </section>
   </>;
 }
