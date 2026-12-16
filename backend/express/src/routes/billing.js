@@ -66,7 +66,7 @@ billingRouter.post('/libraries/:libraryId/billing/trial', async (request, respon
     await ownerLibrary(client, request.params.libraryId, request.user.id);
     const user = await client.query('SELECT trial_used_at FROM users WHERE id = $1 FOR UPDATE', [request.user.id]);
     const existing = await client.query('SELECT * FROM subscriptions WHERE library_id = $1 FOR UPDATE', [request.params.libraryId]);
-    if (user.rows[0]?.trial_used_at || existing.rows[0]?.trial_started_at) {
+    if (user.rows[0]?.trial_used_at || existing.rows[0]?.trial_started_at || ['active', 'trialing'].includes(existing.rows[0]?.status)) {
       const error = new Error('The 14-day free trial has already been used by this owner or library.');
       error.status = 409;
       throw error;
