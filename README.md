@@ -12,7 +12,7 @@ Mctaba is a multi-tenant library management platform for school, university, pub
 - Supabase Auth for email/password and supported OAuth sign-in.
 - Safaricom M-Pesa Daraja STK Push for subscription payments.
 
-Firebase is not part of the application architecture. Legacy Firebase client, Admin SDK, Cloud Functions and Vercel API routes have been removed.
+The application uses Supabase Auth, the Express API and Neon PostgreSQL; legacy serverless routes and their dependencies have been removed.
 
 ## Backend
 
