@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { pool } from '../database/pool.js';
-import { requireSupabaseUser } from '../middleware/require-supabase-user.js';
 
 export const readersRouter = Router({ mergeParams: true });
 
@@ -33,7 +32,6 @@ function validLibraryId(request, response) {
   return true;
 }
 
-readersRouter.use(requireSupabaseUser);
 
 readersRouter.get('/libraries/:libraryId/readers', async (request, response, next) => {
   if (!validLibraryId(request, response)) return;
