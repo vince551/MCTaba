@@ -121,7 +121,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
       const refreshed = await apiRequest(`/api/libraries/${library.id}/books`);
       setBooks((refreshed.data || []).map(normalizeBook));
     } catch (error) {
-      setToast(error.message || 'Could not save the book to Firestore. Please try again.');
+      setToast(error.message || 'Could not save the book to the Mctaba API. Please try again.');
       return;
     }
     setNewBook({ title: '', author: '', category: 'Literature', isbn: '', copies: '1' });
@@ -216,7 +216,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
           </div>
         </div>
 
-        <div className="demo-banner"><div className="demo-banner-icon"><ShieldCheck size={17}/></div><div><strong>Workspace preview</strong><span>Book inventory is connected to the Laravel API. Reports, notifications, billing and settings are still being migrated.</span></div><button onClick={() => notify('Inventory is connected to the Laravel API. Other modules are being migrated.')} >Setup guide <ArrowRight size={14}/></button></div>
+        <div className="demo-banner"><div className="demo-banner-icon"><ShieldCheck size={17}/></div><div><strong>Workspace preview</strong><span>Book inventory is connected to the Mctaba API. Reports, notifications, billing and settings are still being migrated.</span></div><button onClick={() => notify('Inventory is connected to the Mctaba API. Other modules are being migrated.')} >Setup guide <ArrowRight size={14}/></button></div>
 
         {activePage === 'Overview' && <Overview books={books} setActivePage={setActivePage} notify={notify} range={range} setRange={setRange}/>}
         {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify}/>}
@@ -348,7 +348,7 @@ function Circulation({ notify, library, user }) {
     try {
       const result = await apiRequest(`/api/libraries/${library.id}/loans/checkout`, {
         method: 'POST',
-        body: { copy_id: Number(selectedCopy), reader_id: Number(selectedReader), due_at: new Date(dueAt).toISOString() },
+        body: { copy_id: selectedCopy, reader_id: selectedReader, due_at: new Date(dueAt).toISOString() },
       });
       const loan = result.data;
       setLoans((current) => [{
@@ -361,10 +361,6 @@ function Circulation({ notify, library, user }) {
         book: loan.copy?.book,
       }, ...current]);
       setCopies((current) => current.map((copy) => String(copy.id) === String(selectedCopy) ? { ...copy, status: 'borrowed' } : copy));
-      setShowCheckout(false);
-      setSelectedCopy('');
-      setSelectedReader('');
-      notify('Book checked out successfully.');
       setShowCheckout(false);
       setSelectedCopy('');
       setSelectedReader('');
@@ -424,7 +420,7 @@ function Circulation({ notify, library, user }) {
           return <tr key={loan.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{(reader?.name || 'R').split(/\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div><strong>{book?.title || 'Book title unavailable'}</strong><span>{reader?.name || 'Reader unavailable'}</span></div></div></td><td>{due ? due.toLocaleString() : 'No due date'}</td><td><Badge tone={isOverdue ? 'danger' : isDueToday ? 'warning' : 'success'}>{isOverdue ? 'Overdue' : isDueToday ? 'Due today' : 'On loan'}</Badge></td><td><button className="text-link" disabled={saving} onClick={() => returnLoan(loan.id)}>Process return <ArrowRight size={13}/></button></td></tr>;
         })}
       </tbody></table>{activeLoans.length === 0 && <div className="empty-state"><ArrowLeftRight size={28}/><strong>No active loans</strong><span>Use New checkout to issue an available copy to a registered reader.</span></div>}</div>
-      <div className="table-footer"><span>{activeLoans.length} active {activeLoans.length === 1 ? 'loan' : 'loans'}</span><span>Live Laravel API transactions</span></div>
+      <div className="table-footer"><span>{activeLoans.length} active {activeLoans.length === 1 ? 'loan' : 'loans'}</span><span>Live Mctaba API transactions</span></div>
     </section>
   </>;
 }
@@ -475,7 +471,7 @@ function Members({ notify, library, user }) {
       setShowAddMember(false);
       notify('Member registered successfully.');
     } catch (error) {
-      notify(error.code === 'permission-denied' ? 'You do not have permission to add members.' : 'Could not save this member. Please try again.');
+      notify(error.status === 403 ? 'You do not have permission to add members.' : error.message || 'Could not save this member. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -493,7 +489,7 @@ function Members({ notify, library, user }) {
       <button className="button button--primary" onClick={() => setShowAddMember(true)}><Plus size={16}/> Add member</button>
     </div>
     <section className="panel table-panel">
-      <div className="panel-heading"><div><h3>Library members <span className="subtle-count">{members.length}</span></h3><p>Readers registered with {library.name}</p></div><Badge tone="success">Live Firestore</Badge></div>
+      <div className="panel-heading"><div><h3>Library members <span className="subtle-count">{members.length}</span></h3><p>Readers registered with {library.name}</p></div><Badge tone="success">Live Mctaba API</Badge></div>
       <div className="table-scroll"><table><thead><tr><th>MEMBER</th><th>MEMBER ID</th><th>TYPE</th><th>ACTIVE LOANS</th><th>STATUS</th></tr></thead><tbody>
         {filteredMembers.map((member, index) => {
           const initials = (member.name || 'Reader').split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
@@ -541,7 +537,7 @@ function Subscriptions({ notify, library }) {
 }
 
 function Settings({ notify }) {
-  return <div className="settings-grid"><section className="panel settings-panel"><div className="panel-heading"><div><h3>Library profile</h3><p>Details readers and staff see about your library</p></div><div className="settings-profile-mark"><LibraryBig size={22}/></div></div><div className="settings-fields"><label>Library name<input defaultValue="Greenwood Academy Library"/></label><label>Library type<select defaultValue="School library"><option>School library</option><option>University library</option><option>Public library</option><option>Community library</option><option>Private library</option></select></label><label>Contact email<input defaultValue="library@greenwood.example" type="email"/></label><label>Location<input defaultValue="Nairobi, Kenya"/></label></div><div className="settings-actions"><button className="button button--primary" onClick={() => notify('Profile changes are preview-only until Firebase is configured.')}>Save changes</button></div></section><section className="panel settings-panel"><div className="panel-heading"><div><h3>Workspace & access</h3><p>Manage security and library preferences</p></div><ShieldCheck size={20} className="muted-icon"/></div><div className="settings-option"><div><strong>Staff & permissions</strong><span>Invite librarians and assign roles</span></div><button className="button button--secondary" onClick={() => notify('Staff invitations will use Firebase Authentication and trusted backend functions.')}>Manage <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Loan policy</strong><span>Default loan period and borrowing limits</span></div><button className="button button--secondary" onClick={() => notify('Loan policy settings will be added with circulation workflows.')}>Configure <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Subscription plan</strong><span>Starter preview · billing not connected</span></div><button className="button button--secondary" onClick={() => notify('Subscription plans and payments are planned after core workflows.')}>View plans <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Security & audit</strong><span>Access controls and activity history</span></div><button className="button button--secondary" onClick={() => notify('Security rules are included as a starter and require Firebase Emulator testing before production.')}>Review <ArrowRight size={14}/></button></div></section></div>;
+  return <div className="settings-grid"><section className="panel settings-panel"><div className="panel-heading"><div><h3>Library profile</h3><p>Details readers and staff see about your library</p></div><div className="settings-profile-mark"><LibraryBig size={22}/></div></div><div className="settings-fields"><label>Library name<input defaultValue="Greenwood Academy Library"/></label><label>Library type<select defaultValue="School library"><option>School library</option><option>University library</option><option>Public library</option><option>Community library</option><option>Private library</option></select></label><label>Contact email<input defaultValue="library@greenwood.example" type="email"/></label><label>Location<input defaultValue="Nairobi, Kenya"/></label></div><div className="settings-actions"><button className="button button--primary" onClick={() => notify('Library profile editing is not connected yet; no changes were saved.')}>Save changes</button></div></section><section className="panel settings-panel"><div className="panel-heading"><div><h3>Workspace & access</h3><p>Manage security and library preferences</p></div><ShieldCheck size={20} className="muted-icon"/></div><div className="settings-option"><div><strong>Staff & permissions</strong><span>Invite librarians and assign roles</span></div><button className="button button--secondary" onClick={() => notify('Staff invitations are not connected yet. Member access remains controlled by the library owner.')}>Manage <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Loan policy</strong><span>Default loan period and borrowing limits</span></div><button className="button button--secondary" onClick={() => notify('Loan policy settings will be added with circulation workflows.')}>Configure <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Subscription plan</strong><span>Starter preview · billing not connected</span></div><button className="button button--secondary" onClick={() => notify('Subscription plans and payments are planned after core workflows.')}>View plans <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Security & audit</strong><span>Access controls and activity history</span></div><button className="button button--secondary" onClick={() => notify('Tenant access is enforced by the Mctaba API and must pass security tests before production use.')}>Review <ArrowRight size={14}/></button></div></section></div>;
 }
 
 function App() {

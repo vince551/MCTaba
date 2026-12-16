@@ -6,6 +6,8 @@ import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { librariesRouter } from './routes/libraries.js';
 import { booksRouter } from './routes/books.js';
+import { readersRouter } from './routes/readers.js';
+import { circulationRouter } from './routes/circulation.js';
 
 export const app = express();
 
@@ -29,6 +31,8 @@ app.use('/health', healthRouter);
 app.use('/auth', authRouter);
 app.use('/libraries', librariesRouter);
 app.use('/api', booksRouter);
+app.use('/api', readersRouter);
+app.use('/api', circulationRouter);
 
 app.use((_request, response) => {
   response.status(404).json({ error: 'Route not found.' });
