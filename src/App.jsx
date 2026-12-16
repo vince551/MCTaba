@@ -11,38 +11,6 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { apiRequest, normalizeBook, normalizeUser } from './api.js';
 import { supabase } from './supabase.js';
 
-const initialBooks = [
-  { id: 'BK-001', title: 'Things Fall Apart', author: 'Chinua Achebe', category: 'Literature', isbn: '9780385474542', copies: 12, available: 8, status: 'Available', color: 'sage' },
-  { id: 'BK-002', title: 'Atomic Habits', author: 'James Clear', category: 'Personal development', isbn: '9780735211292', copies: 8, available: 3, status: 'Low stock', color: 'peach' },
-  { id: 'BK-003', title: 'A Brief History of Time', author: 'Stephen Hawking', category: 'Science', isbn: '9780553380163', copies: 6, available: 4, status: 'Available', color: 'lavender' },
-  { id: 'BK-004', title: 'The River and the Source', author: 'Margaret Ogola', category: 'Literature', isbn: '9789966467033', copies: 10, available: 0, status: 'All borrowed', color: 'blue' },
-  { id: 'BK-005', title: 'The Psychology of Money', author: 'Morgan Housel', category: 'Finance', isbn: '9780857197689', copies: 5, available: 2, status: 'Available', color: 'yellow' },
-];
-
-const initialMembers = [
-  { name: 'Amara Wanjiku', initials: 'AW', id: 'MB-0241', type: 'Student', borrowed: 3, status: 'Active', color: 'sage' },
-  { name: 'Brian Otieno', initials: 'BO', id: 'MB-0240', type: 'Staff', borrowed: 1, status: 'Active', color: 'blue' },
-  { name: 'Faith Njeri', initials: 'FN', id: 'MB-0239', type: 'Student', borrowed: 2, status: 'Active', color: 'peach' },
-  { name: 'Kevin Mwangi', initials: 'KM', id: 'MB-0238', type: 'Community', borrowed: 0, status: 'Pending', color: 'lavender' },
-];
-
-const initialLoans = [
-  { book: 'The River and the Source', member: 'Amara Wanjiku', initials: 'AW', due: 'Today, 4:00 PM', state: 'Due today' },
-  { book: 'Atomic Habits', member: 'Brian Otieno', initials: 'BO', due: 'Tomorrow', state: 'On track' },
-  { book: 'Things Fall Apart', member: 'Faith Njeri', initials: 'FN', due: 'Oct 25, 2026', state: 'On track' },
-  { book: 'The Psychology of Money', member: 'Kevin Mwangi', initials: 'KM', due: 'Oct 19, 2026', state: 'Overdue' },
-];
-
-const weeklyActivity = [
-  { day: 'Mon', issued: 18, returned: 12 },
-  { day: 'Tue', issued: 24, returned: 19 },
-  { day: 'Wed', issued: 16, returned: 22 },
-  { day: 'Thu', issued: 31, returned: 18 },
-  { day: 'Fri', issued: 26, returned: 24 },
-  { day: 'Sat', issued: 14, returned: 11 },
-  { day: 'Sun', issued: 8, returned: 6 },
-];
-
 const navGroups = [
   { label: 'WORKSPACE', items: [
     { id: 'Overview', label: 'Overview', icon: LayoutDashboard },
