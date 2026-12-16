@@ -67,7 +67,12 @@ readersRouter.post('/libraries/:libraryId/readers', async (request, response, ne
     });
   }
 
-  const membership = await getMembership(request.params.libraryId, request.user.id).catch(next);
+  let membership;
+  try {
+    membership = await getMembership(request.params.libraryId, request.user.id);
+  } catch (error) {
+    return next(error);
+  }
   if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
   if (!['owner', 'admin', 'librarian', 'staff'].includes(membership.role)) {
     return response.status(403).json({ error: 'You do not have permission to register readers.' });

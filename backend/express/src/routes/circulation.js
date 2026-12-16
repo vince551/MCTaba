@@ -99,7 +99,12 @@ circulationRouter.post('/libraries/:libraryId/loans/checkout', async (request, r
     return response.status(400).json({ error: 'Choose a valid copy, an active reader and a future due date.' });
   }
 
-  const membership = await getMembership(request.params.libraryId, request.user.id).catch(next);
+  let membership;
+  try {
+    membership = await getMembership(request.params.libraryId, request.user.id);
+  } catch (error) {
+    return next(error);
+  }
   if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
   if (!canManage(membership.role)) {
     return response.status(403).json({ error: 'You do not have permission to check out books.' });
@@ -172,7 +177,12 @@ circulationRouter.post('/libraries/:libraryId/loans/:loanId/return', async (requ
   if (!uuidSchema.safeParse(request.params.loanId).success) {
     return response.status(400).json({ error: 'A valid loan ID is required.' });
   }
-  const membership = await getMembership(request.params.libraryId, request.user.id).catch(next);
+  let membership;
+  try {
+    membership = await getMembership(request.params.libraryId, request.user.id);
+  } catch (error) {
+    return next(error);
+  }
   if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
   if (!canManage(membership.role)) {
     return response.status(403).json({ error: 'You do not have permission to process returns.' });
