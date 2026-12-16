@@ -1,6 +1,6 @@
 # Mctaba Express API
 
-The Node.js API is isolated from the existing Laravel scaffold and the current Firebase/Vercel application at the repository root. The target architecture uses Render for the API, Neon for application PostgreSQL, Supabase Auth for identity, and Supabase Storage for private files.
+The Node.js API uses Render for hosting, Neon PostgreSQL for application data, Supabase Auth for identity, and Safaricom M-Pesa Daraja for subscription payments.
 
 ## Requirements
 
@@ -17,7 +17,7 @@ The Node.js API is isolated from the existing Laravel scaffold and the current F
    npm install
    ```
 
-2. Copy `.env.example` to `.env`. Configure the Neon pooled connection string as `DATABASE_URL`, enable TLS with `DATABASE_SSL=true`, and add the Supabase Project URL and publishable key. Never put a Supabase secret/service-role key in the frontend or commit it to Git.
+2. Copy `.env.example` to `.env`. Configure the Neon pooled connection string as `DATABASE_URL`, enable TLS with `DATABASE_SSL=true`, and add the Supabase Project URL and publishable key. Add Daraja sandbox credentials when testing subscription payments. Never put a Supabase secret/service-role key in the frontend or commit it to Git.
 
 3. Start the API:
 
@@ -64,13 +64,19 @@ Required variables:
 
 Run `npm run migrate:up` once against the Neon database before sending application traffic to the new API. Do not run migrations automatically on API startup.
 
+## M-Pesa Daraja
+
+Configure `MPESA_ENVIRONMENT`, `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY`, `MPESA_CALLBACK_URL`, and `MPESA_TRANSACTION_TYPE` in Render. The callback URL must be publicly reachable over HTTPS, normally `https://mctaba-test-api.onrender.com/webhooks/mpesa`. Use Safaricom sandbox credentials and test STK Push plus callback verification before switching to production.
+
+The backend verifies successful callback results with the Daraja STK Push Query API. It never activates a subscription based on a client redirect or unverified browser state.
+
 ## Storage
 
 Supabase Storage will use private buckets. File upload/download endpoints must be added with server-side Neon membership checks and short-lived signed URLs. Do not make library documents public and do not expose a Supabase secret/service-role key to browser code. Storage bucket policies and signed URL routes are a separate implementation step; they are not enabled by this API change.
 
 ## Safety boundaries
 
-- The existing Vercel frontend, Firebase Authentication, Firestore, Firebase rules, and existing data remain unchanged.
-- The Laravel scaffold remains in place.
+- Supabase Auth remains the identity provider. Existing Neon library data is preserved.
+- Legacy Vercel API handlers and Firebase packages have been removed.
 - The temporary Render PostgreSQL database is not migrated, deleted, or modified by this code.
 - No secrets are committed. The new Neon database must be the only application database after the cutover is explicitly approved.
