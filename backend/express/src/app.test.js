@@ -70,6 +70,14 @@ test('circulation endpoints require an authenticated Supabase session', async ()
   assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
 });
 
+test('notifications and reports require an authenticated Supabase session', async () => {
+  const libraryId = '24537883-9e7f-4e42-8e88-0d98e34e1f3b';
+  const notifications = await fetch(`${baseUrl}/api/libraries/${libraryId}/notifications`);
+  assert.equal(notifications.status, 401);
+  const reports = await fetch(`${baseUrl}/api/libraries/${libraryId}/reports?range=week`);
+  assert.equal(reports.status, 401);
+});
+
 test('billing endpoints require an authenticated Supabase session', async () => {
   const response = await fetch(`${baseUrl}/api/libraries/24537883-9e7f-4e42-8e88-0d98e34e1f3b/billing`);
   assert.equal(response.status, 401);
