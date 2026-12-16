@@ -177,6 +177,11 @@ billingRouter.post('/libraries/:libraryId/billing/stk-push', async (request, res
     );
 
 
+    await client.query(
+      "INSERT INTO subscriptions (library_id, owner_user_id, status, payment_status, provider, billing_cycle, amount_minor, currency) VALUES ($1, $2, 'awaiting_payment', 'pending', 'daraja', $3, $4, 'KES') ON CONFLICT (library_id) DO UPDATE SET status = CASE WHEN subscriptions.status IN ('active', 'trialing') AND subscriptions.current_period_end > now() THEN subscriptions.status ELSE 'awaiting_payment' END, payment_status = 'pending', provider = 'daraja', billing_cycle = EXCLUDED.billing_cycle, amount_minor = EXCLUDED.amount_minor, updated_at = now()",
+      [request.params.libraryId, request.user.id, cycle, amount * 100],
+    );
+
     const timestamp = darajaTimestamp();
     const password = Buffer.from(env.MPESA_SHORTCODE + env.MPESA_PASSKEY + timestamp).toString('base64');
     let result;
@@ -207,10 +212,6 @@ billingRouter.post('/libraries/:libraryId/billing/stk-push', async (request, res
     await client.query(
       'UPDATE subscription_payments SET checkout_id = $2, merchant_request_id = $3, provider_state = 'stk_sent', updated_at = now() WHERE api_ref = $1',
       [apiRef, result.CheckoutRequestID, result.MerchantRequestID],
-    );
-    await client.query(
-      "INSERT INTO subscriptions (library_id, owner_user_id, status, payment_status, provider, billing_cycle, amount_minor, currency) VALUES ($1, $2, 'awaiting_payment', 'pending', 'daraja', $3, $4, 'KES') ON CONFLICT (library_id) DO UPDATE SET status = CASE WHEN subscriptions.status IN ('active', 'trialing') AND subscriptions.current_period_end > now() THEN subscriptions.status ELSE 'awaiting_payment' END, payment_status = 'pending', provider = 'daraja', billing_cycle = EXCLUDED.billing_cycle, amount_minor = EXCLUDED.amount_minor, updated_at = now()",
-      [request.params.libraryId, request.user.id, cycle, amount * 100],
     );
     return response.status(202).json({
       message: 'M-Pesa prompt sent. Enter your M-Pesa PIN on your phone to complete payment.',
