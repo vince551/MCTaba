@@ -204,7 +204,7 @@ billingRouter.post('/libraries/:libraryId/billing/stk-push', async (request, res
     }
 
     await client.query(
-      'UPDATE subscription_payments SET checkout_id = $2, provider_state = $3, updated_at = now() WHERE api_ref = $1',
+      'UPDATE subscription_payments SET checkout_id = $2, merchant_request_id = $3, provider_state = 'stk_sent', updated_at = now() WHERE api_ref = $1',
       [apiRef, result.CheckoutRequestID, result.MerchantRequestID],
     );
     await client.query(
