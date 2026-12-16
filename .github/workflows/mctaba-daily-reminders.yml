@@ -1,0 +1,33 @@
+name: Mctaba Daily Due Reminders
+
+on:
+  schedule:
+    # 06:00 East Africa Time (UTC+3)
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send-reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate scheduler secret
+        env:
+          CRON_SECRET: ${{ secrets.MCTABA_CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Add MCTABA_CRON_SECRET in GitHub repository Actions secrets."
+            exit 1
+          fi
+      - name: Generate due-date reminders
+        env:
+          CRON_SECRET: ${{ secrets.MCTABA_CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 5 \
+            --request POST \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            --header "Accept: application/json" \
+            https://mctaba-test-api.onrender.com/internal/jobs/due-reminders
