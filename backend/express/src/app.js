@@ -4,6 +4,9 @@ import helmet from 'helmet';
 import { env } from './config/env.js';
 import { healthRouter } from './routes/health.js';
 import { dashboardRouter } from './routes/dashboard.js';
+import { insightsRouter } from './routes/insights.js';
+import { jobsRouter } from './routes/jobs.js';
+import { auditRouter } from './routes/audit.js';
 import { authRouter } from './routes/auth.js';
 import { librariesRouter } from './routes/libraries.js';
 import { booksRouter } from './routes/books.js';
@@ -31,11 +34,14 @@ app.get('/', (_request, response) => {
 });
 
 app.use('/health', healthRouter);
+app.use('/internal/jobs', jobsRouter);
 app.post('/webhooks/mpesa', handleMpesaCallback);
 app.use('/auth', authRouter);
 app.use('/libraries', librariesRouter);
 app.use('/api', requireSupabaseUser);
 app.use('/api', dashboardRouter);
+app.use('/api', insightsRouter);
+app.use('/api', auditRouter);
 app.use('/api', booksRouter);
 app.use('/api', readersRouter);
 app.use('/api', circulationRouter);
