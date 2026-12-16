@@ -56,3 +56,16 @@ test('protected library endpoint rejects requests without a bearer token', async
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
 });
+
+
+test('reader endpoints require an authenticated Supabase session', async () => {
+  const response = await fetch(`${baseUrl}/api/libraries/24537883-9e7f-4e42-8e88-0d98e34e1f3b/readers`);
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
+});
+
+test('circulation endpoints require an authenticated Supabase session', async () => {
+  const response = await fetch(`${baseUrl}/api/libraries/24537883-9e7f-4e42-8e88-0d98e34e1f3b/loans`);
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
+});

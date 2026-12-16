@@ -43,8 +43,11 @@ The API verifies Supabase access tokens against Supabase Auth's `/auth/v1/user` 
 - `GET /auth/me`: returns the signed-in user's Neon profile and library memberships.
 - `GET /libraries`: lists only libraries where the authenticated user has an active membership.
 - `POST /libraries`: creates a library and makes the authenticated user its owner in one database transaction.
+- `GET /api/libraries/:libraryId/readers` and `POST /api/libraries/:libraryId/readers`: list and register readers within an authorized library.
+- `GET /api/libraries/:libraryId/copies` and `GET /api/libraries/:libraryId/loans`: retrieve physical copies and circulation records.
+- `POST /api/libraries/:libraryId/loans/checkout` and `POST /api/libraries/:libraryId/loans/:loanId/return`: transactionally issue and return copies, with membership checks and audit events.
 
-Send the Supabase access token as `Authorization: Bearer <access_token>`. The client must obtain this token from Supabase Auth. Library IDs supplied by clients are never treated as proof of authorization.
+Send the Supabase access token as `Authorization: Bearer <access_token>`. The client must obtain this token from Supabase Auth. Library IDs supplied by clients are never treated as proof of authorization. Every reader and circulation operation checks an active membership on the requested library; write operations are limited to owner, admin, librarian and staff roles.
 
 ## Render deployment
 

@@ -1,0 +1,225 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { pool } from '../database/pool.js';
+import { requireSupabaseUser } from '../middleware/require-supabase-user.js';
+
+export const circulationRouter = Router({ mergeParams: true });
+
+const uuidSchema = z.string().uuid();
+const checkoutSchema = z.object({
+  copy_id: uuidSchema,
+  reader_id: uuidSchema,
+  due_at: z.string().datetime({ offset: true }),
+});
+
+async function getMembership(libraryId, userId) {
+  const result = await pool.query(
+    `SELECT m.role
+     FROM memberships m
+     JOIN libraries l ON l.id = m.library_id
+     WHERE m.library_id = $1 AND m.user_id = $2
+       AND m.status = 'active' AND l.status = 'active'
+     LIMIT 1`,
+    [libraryId, userId],
+  );
+  return result.rows[0] || null;
+}
+
+function validLibraryId(request, response) {
+  if (!uuidSchema.safeParse(request.params.libraryId).success) {
+    response.status(400).json({ error: 'A valid library ID is required.' });
+    return false;
+  }
+  return true;
+}
+
+function canManage(role) {
+  return ['owner', 'admin', 'librarian', 'staff'].includes(role);
+}
+
+circulationRouter.use(requireSupabaseUser);
+
+circulationRouter.get('/libraries/:libraryId/copies', async (request, response, next) => {
+  if (!validLibraryId(request, response)) return;
+  try {
+    const membership = await getMembership(request.params.libraryId, request.user.id);
+    if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
+    const result = await pool.query(
+      `SELECT c.id, c.book_id, c.barcode, c.status, c.created_at
+       FROM book_copies c
+       JOIN books b ON b.id = c.book_id AND b.library_id = c.library_id
+       WHERE c.library_id = $1 AND b.status = 'active'
+       ORDER BY c.created_at DESC`,
+      [request.params.libraryId],
+    );
+    return response.status(200).json({ data: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+circulationRouter.get('/libraries/:libraryId/loans', async (request, response, next) => {
+  if (!validLibraryId(request, response)) return;
+  try {
+    const membership = await getMembership(request.params.libraryId, request.user.id);
+    if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
+    const result = await pool.query(
+      `SELECT l.id, l.library_id, l.copy_id, l.reader_id, l.due_at, l.returned_at, l.status, l.created_at,
+              jsonb_build_object(
+                'id', c.id,
+                'barcode', c.barcode,
+                'status', c.status,
+                'book', jsonb_build_object('id', b.id, 'title', b.title, 'author', b.author)
+              ) AS copy,
+              jsonb_build_object(
+                'id', r.id,
+                'name', r.name,
+                'email', r.email,
+                'type', r.type
+              ) AS reader
+       FROM loans l
+       JOIN book_copies c ON c.id = l.copy_id AND c.library_id = l.library_id
+       JOIN books b ON b.id = c.book_id AND b.library_id = c.library_id
+       JOIN readers r ON r.id = l.reader_id AND r.library_id = l.library_id
+       WHERE l.library_id = $1
+       ORDER BY CASE WHEN l.status = 'active' THEN 0 ELSE 1 END, l.due_at ASC, l.created_at DESC
+       LIMIT 500`,
+      [request.params.libraryId],
+    );
+    return response.status(200).json({ data: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+circulationRouter.post('/libraries/:libraryId/loans/checkout', async (request, response, next) => {
+  if (!validLibraryId(request, response)) return;
+  const parsed = checkoutSchema.safeParse(request.body);
+  if (!parsed.success || new Date(parsed.data?.due_at || 0).getTime() <= Date.now()) {
+    return response.status(400).json({ error: 'Choose a valid copy, an active reader and a future due date.' });
+  }
+
+  const membership = await getMembership(request.params.libraryId, request.user.id).catch(next);
+  if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
+  if (!canManage(membership.role)) {
+    return response.status(403).json({ error: 'You do not have permission to check out books.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    const { copy_id, reader_id, due_at } = parsed.data;
+    await client.query('BEGIN');
+    const eligible = await client.query(
+      `SELECT c.id AS copy_id, c.book_id, c.barcode, b.title, b.author,
+              r.id AS reader_id, r.name AS reader_name, r.email AS reader_email, r.type AS reader_type
+       FROM book_copies c
+       JOIN books b ON b.id = c.book_id AND b.library_id = c.library_id
+       JOIN readers r ON r.id = $3 AND r.library_id = c.library_id
+       WHERE c.library_id = $1 AND c.id = $2
+         AND c.status = 'available' AND b.status = 'active' AND r.status = 'active'
+       FOR UPDATE OF c`,
+      [request.params.libraryId, copy_id, reader_id],
+    );
+    if (!eligible.rows[0]) {
+      await client.query('ROLLBACK');
+      return response.status(409).json({ error: 'This copy is unavailable, or the reader is not active in this library.' });
+    }
+
+    const copy = eligible.rows[0];
+    const inserted = await client.query(
+      `INSERT INTO loans (library_id, copy_id, reader_id, checked_out_by, due_at)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, library_id, copy_id, reader_id, due_at, returned_at, status, created_at`,
+      [request.params.libraryId, copy_id, reader_id, request.user.id, due_at],
+    );
+    await client.query(
+      `UPDATE book_copies SET status = 'borrowed', updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND library_id = $2`,
+      [copy_id, request.params.libraryId],
+    );
+    await client.query(
+      `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id, metadata)
+       VALUES ($1, $2, 'loan.checked_out', 'loan', $3, $4::jsonb)`,
+      [request.params.libraryId, request.user.id, inserted.rows[0].id, JSON.stringify({ copy_id, reader_id })],
+    );
+    await client.query('COMMIT');
+
+    return response.status(201).json({
+      data: {
+        ...inserted.rows[0],
+        copy: {
+          id: copy.copy_id,
+          barcode: copy.barcode,
+          status: 'borrowed',
+          book: { id: copy.book_id, title: copy.title, author: copy.author },
+        },
+        reader: { id: copy.reader_id, name: copy.reader_name, email: copy.reader_email, type: copy.reader_type },
+      },
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error.code === '23505') {
+      return response.status(409).json({ error: 'This physical copy already has an active loan.' });
+    }
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+circulationRouter.post('/libraries/:libraryId/loans/:loanId/return', async (request, response, next) => {
+  if (!validLibraryId(request, response)) return;
+  if (!uuidSchema.safeParse(request.params.loanId).success) {
+    return response.status(400).json({ error: 'A valid loan ID is required.' });
+  }
+  const membership = await getMembership(request.params.libraryId, request.user.id).catch(next);
+  if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
+  if (!canManage(membership.role)) {
+    return response.status(403).json({ error: 'You do not have permission to process returns.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const selected = await client.query(
+      `SELECT id, copy_id, status
+       FROM loans
+       WHERE id = $1 AND library_id = $2
+       FOR UPDATE`,
+      [request.params.loanId, request.params.libraryId],
+    );
+    const loan = selected.rows[0];
+    if (!loan) {
+      await client.query('ROLLBACK');
+      return response.status(404).json({ error: 'Loan record not found.' });
+    }
+    if (loan.status !== 'active') {
+      await client.query('ROLLBACK');
+      return response.status(409).json({ error: 'This loan has already been returned.' });
+    }
+
+    const returnedAt = new Date().toISOString();
+    await client.query(
+      `UPDATE loans SET status = 'returned', returned_at = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND library_id = $3`,
+      [returnedAt, loan.id, request.params.libraryId],
+    );
+    await client.query(
+      `UPDATE book_copies SET status = 'available', updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND library_id = $2`,
+      [loan.copy_id, request.params.libraryId],
+    );
+    await client.query(
+      `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id)
+       VALUES ($1, $2, 'loan.returned', 'loan', $3)`,
+      [request.params.libraryId, request.user.id, loan.id],
+    );
+    await client.query('COMMIT');
+    return response.status(200).json({ data: { id: loan.id, status: 'returned', returned_at: returnedAt } });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
