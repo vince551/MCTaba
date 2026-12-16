@@ -83,5 +83,5 @@ test('M-Pesa callback rejects malformed callback payloads', async () => {
     body: JSON.stringify({ Body: { stkCallback: {} } }),
   });
   assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { ResultCode: 1, ResultDesc: 'Missing CheckoutRequestID.' });
+  assert.deepEqual(await response.json(), { ResultCode: 1, ResultDesc: 'Missing Daraja request identifiers.' });
 });
