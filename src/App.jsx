@@ -5,7 +5,7 @@ import {
   CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Command, Download,
   Ellipsis, FileBarChart, Filter, LayoutDashboard, Menu, Plus,
   Search, Settings2, ShieldCheck, Sparkles, Users, X, ArrowLeftRight,
-  CircleAlert, CheckCircle2, Bookmark, Mail, CreditCard, ScanLine
+  CircleAlert, CheckCircle2, Bookmark, Mail, CreditCard, ScanLine, History
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiRequest, normalizeBook, normalizeUser } from './api.js';
@@ -21,6 +21,7 @@ const navGroups = [
   { label: 'MANAGE', items: [
     { id: 'Reports', label: 'Reports & insights', icon: FileBarChart },
     { id: 'Notifications', label: 'Notifications', icon: Bell },
+    { id: 'Activity', label: 'Activity log', icon: History },
     { id: 'Subscriptions', label: 'Subscription & billing', icon: CreditCard },
     { id: 'Settings', label: 'Library settings', icon: Settings2 },
   ]},
@@ -213,6 +214,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
         {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify} library={library}/>}
         {activePage === 'Notifications' && <Notifications notify={notify} library={library} setActivePage={setActivePage}/>}
+        {activePage === 'Activity' && <ActivityLog library={library}/ >}
         {activePage === 'Settings' && <Settings notify={notify}/>}
         {activePage === 'Subscriptions' && <Subscriptions notify={notify} library={library} />}
       </div>
@@ -518,6 +520,56 @@ function Members({ notify, library, user }) {
         <div className="modal-actions"><button type="button" className="button button--secondary" onClick={() => setShowAddMember(false)}>Cancel</button><button className="button button--primary" type="submit" disabled={saving}><Plus size={16}/>{saving ? 'Saving…' : 'Register member'}</button></div>
       </form>
     </div>}
+  </>;
+}
+
+function ActivityLog({ library }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadActivity() {
+      setLoading(true);
+      setError('');
+      try {
+        const result = await apiRequest(`/api/libraries/${library.id}/audit-logs?limit=75`);
+        if (!cancelled) setItems(result.data || []);
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Could not load the activity log.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    if (library?.id) loadActivity();
+    return () => { cancelled = true; };
+  }, [library?.id]);
+
+  const detailFor = (item) => {
+    const metadata = item.metadata || {};
+    if (item.action === 'loan.renewed' && metadata.previous_due_at && metadata.new_due_at) {
+      return `Due date moved from ${new Date(metadata.previous_due_at).toLocaleDateString()} to ${new Date(metadata.new_due_at).toLocaleDateString()}.`;
+    }
+    if (item.action === 'loan.checked_out') return 'A book copy was issued to a registered reader.';
+    if (item.action === 'loan.returned') return 'A borrowed copy was checked back into the library.';
+    if (item.action === 'book.created') return 'A new title was added to the catalogue.';
+    if (item.action === 'reader.created') return 'A new reader profile was registered.';
+    return item.resource_type ? `Updated ${item.resource_type.replaceAll('_', ' ')} record.` : 'Library activity recorded.';
+  };
+
+  return <>
+    <SectionHeading eyebrow="WORKSPACE HISTORY" title="Activity log" subtitle="A clear record of important actions taken in this library."/>
+    <section className="panel notification-list-panel">
+      <div className="panel-heading"><div><h3>Recent activity</h3><p>Latest 75 recorded actions · visible to library staff</p></div><span className="muted-copy">{items.length} records</span></div>
+      {error && <div className="auth-error" role="alert">{error}</div>}
+      {loading && <div className="empty-state"><History size={24}/><strong>Loading activity…</strong><span>Checking the library audit trail.</span></div>}
+      {!loading && items.map((item) => <div className="notification-row" key={item.id}>
+        <div className="attention-symbol attention-symbol--green"><History size={17}/></div>
+        <div className="notification-content"><strong>{item.description}</strong><p>{detailFor(item)}</p><span>{item.actor_name} · {new Date(item.created_at).toLocaleString()}</span></div>
+      </div>)}
+      {!loading && !items.length && <div className="empty-state"><CheckCircle2 size={26}/><strong>No activity recorded yet</strong><span>Checkouts, returns, renewals and catalogue updates will appear here.</span></div>}
+    </section>
   </>;
 }
 
