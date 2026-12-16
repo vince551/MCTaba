@@ -196,16 +196,18 @@ billingRouter.post('/libraries/:libraryId/billing/stk-push', async (request, res
         PartyB: env.MPESA_SHORTCODE,
         PhoneNumber: phone,
         CallBackURL: env.MPESA_CALLBACK_URL,
-        AccountReference: 'Mctaba-' + String(request.params.libraryId).slice(0, 10),
-        TransactionDesc: 'Mctaba ' + cycle + ' subscription',
+        AccountReference: 'MCTABA',
+        TransactionDesc: 'MCTABA',
       });
     } catch (error) {
       await client.query("UPDATE subscription_payments SET status = 'failed', provider_state = 'request_failed', updated_at = now() WHERE api_ref = $1", [apiRef]);
+      await client.query("UPDATE subscriptions SET payment_status = 'failed', updated_at = now() WHERE library_id = $1", [request.params.libraryId]);
       throw error;
     }
 
     if (String(result.ResponseCode) !== '0' || !result.CheckoutRequestID || !result.MerchantRequestID) {
       await client.query("UPDATE subscription_payments SET status = 'failed', provider_state = 'rejected', updated_at = now() WHERE api_ref = $1", [apiRef]);
+      await client.query("UPDATE subscriptions SET payment_status = 'failed', updated_at = now() WHERE library_id = $1", [request.params.libraryId]);
       return response.status(502).json({ error: result.CustomerMessage || result.ResponseDescription || 'M-Pesa did not accept the STK Push request.' });
     }
 
@@ -237,16 +239,17 @@ export async function handleMpesaCallback(request, response) {
   }
   const callback = request.body?.Body?.stkCallback;
   const checkoutId = callback?.CheckoutRequestID;
-  if (!checkoutId) return response.status(400).json({ ResultCode: 1, ResultDesc: 'Missing CheckoutRequestID.' });
+  const merchantRequestId = callback?.MerchantRequestID;
+  if (!checkoutId || !merchantRequestId) return response.status(400).json({ ResultCode: 1, ResultDesc: 'Missing Daraja request identifiers.' });
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const found = await client.query('SELECT * FROM subscription_payments WHERE checkout_id = $1 FOR UPDATE', [checkoutId]);
+    const found = await client.query('SELECT * FROM subscription_payments WHERE checkout_id = $1 AND merchant_request_id = $2 FOR UPDATE', [checkoutId, merchantRequestId]);
     const payment = found.rows[0];
     if (!payment || payment.provider !== 'daraja') {
       await client.query('ROLLBACK');
-      return response.status(200).json({ ResultCode: 0, ResultDesc: 'Callback acknowledged.' });
+      return response.status(500).json({ ResultCode: 1, ResultDesc: 'Payment record not yet available. Retry callback.' });
     }
     if (payment.status === 'paid') {
       await client.query('COMMIT');
@@ -280,7 +283,7 @@ export async function handleMpesaCallback(request, response) {
     if (!receipt || !Number.isFinite(callbackAmount)) {
       return response.status(400).json({ ResultCode: 1, ResultDesc: 'Incomplete successful payment callback.' });
     }
-    const paymentResult = await pool.query('SELECT * FROM subscription_payments WHERE checkout_id = $1', [checkoutId]);
+    const paymentResult = await pool.query('SELECT * FROM subscription_payments WHERE checkout_id = $1 AND merchant_request_id = $2', [checkoutId, merchantRequestId]);
     const payment = paymentResult.rows[0];
     if (!payment) return response.status(200).json({ ResultCode: 0, ResultDesc: 'Unknown payment acknowledged.' });
     if (Math.round(callbackAmount * 100) !== payment.amount_minor) {
