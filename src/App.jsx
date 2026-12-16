@@ -214,7 +214,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
         {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify} library={library}/>}
         {activePage === 'Notifications' && <Notifications notify={notify} library={library} setActivePage={setActivePage}/>}
-        {activePage === 'Activity' && <ActivityLog library={library}/ >}
+        {activePage === 'Activity' && <ActivityLog library={library}/>}
         {activePage === 'Settings' && <Settings notify={notify}/>}
         {activePage === 'Subscriptions' && <Subscriptions notify={notify} library={library} />}
       </div>
