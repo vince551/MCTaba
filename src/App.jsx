@@ -242,8 +242,8 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify}/>}
         {activePage === 'Circulation' && <Circulation notify={notify} library={library} user={user} />}
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
-        {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify}/>}
-        {activePage === 'Notifications' && <Notifications notify={notify}/>}
+        {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify} library={library}/>}
+        {activePage === 'Notifications' && <Notifications notify={notify} library={library} setActivePage={setActivePage}/>}
         {activePage === 'Settings' && <Settings notify={notify}/>}
         {activePage === 'Subscriptions' && <Subscriptions notify={notify} library={library} />}
       </div>
@@ -552,18 +552,119 @@ function Members({ notify, library, user }) {
   </>;
 }
 
-function Reports({ range, setRange, notify }) {
-  return <><div className="report-controls"><span className="muted-copy">Your library's performance at a glance.</span><select className="select-compact" value={range} onChange={e => setRange(e.target.value)}><option>This week</option><option>This month</option><option>This year</option></select></div><div className="stats-grid"><article className="stat-card"><div className="stat-top"><span>Books issued</span><div className="stat-icon stat-icon--green"><ArrowLeftRight size={18}/></div></div><div className="stat-value">137</div><div className="stat-bottom"><span className="stat-positive"><ArrowUpRight size={14}/>8.4%</span><span className="stat-detail">vs. previous period</span></div></article><article className="stat-card"><div className="stat-top"><span>Returns completed</span><div className="stat-icon stat-icon--purple"><Check size={18}/></div></div><div className="stat-value">112</div><div className="stat-bottom"><span className="stat-positive"><ArrowUpRight size={14}/>5.1%</span><span className="stat-detail">vs. previous period</span></div></article><article className="stat-card"><div className="stat-top"><span>New readers</span><div className="stat-icon stat-icon--orange"><Users size={18}/></div></div><div className="stat-value">28</div><div className="stat-bottom"><span className="stat-positive"><ArrowUpRight size={14}/>11.2%</span><span className="stat-detail">vs. previous period</span></div></article><article className="stat-card"><div className="stat-top"><span>Return rate</span><div className="stat-icon stat-icon--blue"><Bookmark size={18}/></div></div><div className="stat-value">94.6%</div><div className="stat-bottom"><span className="stat-detail">Sample performance</span></div></article></div><section className="panel activity-panel report-chart-panel"><div className="panel-heading"><div><h3>Circulation overview</h3><p>Daily book movement · {range.toLowerCase()}</p></div><button className="button button--secondary" onClick={() => notify('Reports export will use verified Firestore data once connected.')}><Download size={15}/> Export report</button></div><div className="chart-wrap chart-wrap--large"><ResponsiveContainer width="100%" height="100%"><BarChart data={weeklyActivity} barGap={7} margin={{ top: 15, right: 12, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0ed"/><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#8b948e', fontSize: 12 }} dy={10}/><YAxis axisLine={false} tickLine={false} tick={{ fill: '#8b948e', fontSize: 11 }}/><Tooltip contentStyle={{ border: '1px solid #e6eae6', borderRadius: 12, fontSize: 12 }}/><Bar dataKey="issued" name="Issued" fill="#245c4b" radius={[5,5,0,0]} maxBarSize={24}/><Bar dataKey="returned" name="Returned" fill="#b8d7c9" radius={[5,5,0,0]} maxBarSize={24}/></BarChart></ResponsiveContainer></div></section></>;
+function Reports({ range, setRange, notify, library }) {
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const rangeKey = range === 'This month' ? 'month' : range === 'This year' ? 'year' : 'week';
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadReport() {
+      setLoading(true);
+      setError('');
+      try {
+        const result = await apiRequest(`/api/libraries/${library.id}/reports?range=${rangeKey}`);
+        if (!cancelled) setReport(result.data || null);
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Could not load live circulation reports.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    if (library?.id) loadReport();
+    return () => { cancelled = true; };
+  }, [library?.id, rangeKey]);
+
+  const exportReport = () => {
+    if (!report) return;
+    const rows = [
+      ['Metric', 'Value'],
+      ['Books issued', report.issued || 0],
+      ['Returns completed', report.returned || 0],
+      ['New readers', report.new_readers || 0],
+      ['Active loans', report.active_loans || 0],
+      ['Overdue loans', report.overdue_loans || 0],
+      ['Return rate (%)', report.return_rate || 0],
+      [],
+      ['Period', 'Issued', 'Returned'],
+      ...(report.activity || []).map((item) => [item.day, item.issued, item.returned]),
+    ];
+    const csv = rows.map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = `mctaba-circulation-${rangeKey}.csv`; link.click();
+    URL.revokeObjectURL(url);
+    notify('Live circulation report exported.');
+  };
+
+  const stats = [
+    { label: 'Books issued', value: report?.issued || 0, icon: ArrowLeftRight, color: 'green', detail: 'In selected period' },
+    { label: 'Returns completed', value: report?.returned || 0, icon: Check, color: 'purple', detail: 'In selected period' },
+    { label: 'New readers', value: report?.new_readers || 0, icon: Users, color: 'orange', detail: 'Joined in selected period' },
+    { label: 'Return rate', value: `${report?.return_rate || 0}%`, icon: Bookmark, color: 'blue', detail: 'Returns ÷ checkouts' },
+  ];
+  return <>
+    <div className="report-controls"><span className="muted-copy">Verified activity from your library database.</span><select className="select-compact" value={range} onChange={e => setRange(e.target.value)}><option>This week</option><option>This month</option><option>This year</option></select></div>
+    {error && <div className="auth-error" role="alert">{error}</div>}
+    <div className="stats-grid">{stats.map((stat) => { const Icon = stat.icon; return <article className="stat-card" key={stat.label}><div className="stat-top"><span>{stat.label}</span><div className={`stat-icon stat-icon--${stat.color}`}><Icon size={18}/></div></div><div className="stat-value">{loading ? '—' : typeof stat.value === 'number' ? stat.value.toLocaleString() : stat.value}</div><div className="stat-bottom"><span className="stat-detail">{loading ? 'Loading live records…' : stat.detail}</span></div></article>; })}</div>
+    <section className="panel activity-panel report-chart-panel"><div className="panel-heading"><div><h3>Circulation overview</h3><p>Actual checkouts and returns · {range.toLowerCase()}</p></div><button className="button button--secondary" onClick={exportReport} disabled={!report || loading}><Download size={15}/> Export report</button></div>
+      <div className="chart-wrap chart-wrap--large"><ResponsiveContainer width="100%" height="100%"><BarChart data={report?.activity || []} barGap={7} margin={{ top: 15, right: 12, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0ed"/><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#8b948e', fontSize: 12 }} dy={10}/><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#8b948e', fontSize: 11 }}/><Tooltip contentStyle={{ border: '1px solid #e6eae6', borderRadius: 12, fontSize: 12 }}/><Bar dataKey="issued" name="Issued" fill="#245c4b" radius={[5,5,0,0]} maxBarSize={24}/><Bar dataKey="returned" name="Returned" fill="#b8d7c9" radius={[5,5,0,0]} maxBarSize={24}/></BarChart></ResponsiveContainer></div>
+      {!loading && report?.activity?.every((item) => !item.issued && !item.returned) && <div className="empty-state"><ArrowLeftRight size={24}/><strong>No circulation activity in this period</strong><span>Checkout and return transactions will appear here.</span></div>}
+    </section>
+    <div className="stats-grid stats-grid--three"><article className="stat-card"><div className="stat-top"><span>Currently on loan</span><div className="stat-icon stat-icon--green"><ArrowLeftRight size={18}/></div></div><div className="stat-value">{loading ? '—' : Number(report?.active_loans || 0).toLocaleString()}</div><div className="stat-bottom"><span className="stat-detail">Active loans now</span></div></article><article className="stat-card"><div className="stat-top"><span>Overdue now</span><div className="stat-icon stat-icon--red"><Clock3 size={18}/></div></div><div className="stat-value">{loading ? '—' : Number(report?.overdue_loans || 0).toLocaleString()}</div><div className="stat-bottom"><span className="stat-detail">Require follow-up</span></div></article></div>
+  </>;
 }
 
-function Notifications({ notify }) {
-  const items = [
-    { icon: Clock3, tone: 'orange', title: 'Books due today', body: '8 borrowed books are due back today.', time: 'Today · 8:30 AM', action: 'Review loans' },
-    { icon: BookMarked, tone: 'red', title: 'Overdue returns', body: '12 loans have passed their due date.', time: 'Today · 8:00 AM', action: 'View overdue' },
-    { icon: Users, tone: 'purple', title: 'New member requests', body: '3 readers are waiting for registration approval.', time: 'Yesterday', action: 'Review members' },
-    { icon: CheckCircle2, tone: 'green', title: 'Weekly summary ready', body: 'Your weekly circulation snapshot is available.', time: 'Oct 20, 2026', action: 'View reports' },
-  ];
-  return <section className="panel notification-list-panel"><div className="panel-heading"><div><h3>Recent notifications</h3><p>Updates from your library workspace</p></div><button className="text-link" onClick={() => notify('Notifications are sample items until Firebase is configured.')}>Mark all as read <Check size={14}/></button></div>{items.map((item,i) => { const Icon = item.icon; return <div className="notification-row" key={item.title}><div className={`attention-symbol attention-symbol--${item.tone}`}><Icon size={17}/></div><div className="notification-content"><strong>{item.title}</strong><p>{item.body}</p><span>{item.time}</span></div>{i < 3 && <span className="unread-dot"/>}<button className="text-link" onClick={() => notify(`“${item.title}” will open the related records when connected.`)}>{item.action} <ArrowRight size={13}/></button></div>;})}</section>;
+function Notifications({ notify, library, setActivePage }) {
+  const [items, setItems] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/notifications`);
+      setItems(result.data || []);
+      setUnread(Number(result.unread || 0));
+    } catch (err) {
+      setError(err.message || 'Could not load library notifications.');
+    } finally {
+      setLoading(false);
+    }
+  }, [library?.id]);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const markAllRead = async () => {
+    try {
+      await apiRequest(`/api/libraries/${library.id}/notifications/read`, { method: 'POST' });
+      setItems((current) => current.map((item) => ({ ...item, read_at: item.read_at || new Date().toISOString() })));
+      setUnread(0);
+      notify('All notifications marked as read.');
+    } catch (err) {
+      notify(err.message || 'Could not update notifications.');
+    }
+  };
+
+  return <section className="panel notification-list-panel">
+    <div className="panel-heading"><div><h3>Library reminders</h3><p>{unread} unread · reminders are generated from live active loans</p></div><button className="text-link" onClick={markAllRead} disabled={!unread || loading}>Mark all as read <Check size={14}/></button></div>
+    {error && <div className="auth-error" role="alert">{error}</div>}
+    {loading && <div className="empty-state"><Clock3 size={24}/><strong>Checking your library records…</strong><span>Loading reminders from Mctaba.</span></div>}
+    {!loading && items.map((item) => {
+      const overdue = item.notification_type === 'overdue';
+      const Icon = overdue ? CircleAlert : Clock3;
+      return <div className="notification-row" key={item.id}>
+        <div className={`attention-symbol attention-symbol--${overdue ? 'red' : 'orange'}`}><Icon size={17}/></div>
+        <div className="notification-content"><strong>{item.title}</strong><p>{item.message}</p><span>{new Date(item.created_at).toLocaleString()}</span></div>
+        {!item.read_at && <span className="unread-dot"/>}
+        <button className="text-link" onClick={() => setActivePage('Circulation')}>Review loan <ArrowRight size={13}/></button>
+      </div>;
+    })}
+    {!loading && !items.length && <div className="empty-state"><CheckCircle2 size={26}/><strong>You're all caught up</strong><span>No due-today or overdue reminders for this library.</span></div>}
+  </section>;
 }
 
 function Subscriptions({ notify, library }) {
