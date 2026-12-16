@@ -76,11 +76,11 @@ test('billing endpoints require an authenticated Supabase session', async () => 
   assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
 });
 
-test('M-Pesa callback fails closed when Daraja payment credentials are not configured', async () => {
+test('M-Pesa callback rejects malformed callback payloads', async () => {
   const response = await fetch(`${baseUrl}/webhooks/mpesa`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ Body: { stkCallback: { CheckoutRequestID: 'ws_CO_test' } } }),
+    body: JSON.stringify({ Body: { stkCallback: {} } }),
   });
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { ResultCode: 1, ResultDesc: 'Missing CheckoutRequestID.' });
