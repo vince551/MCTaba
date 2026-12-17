@@ -98,6 +98,19 @@ test('learner attendance endpoints require an authenticated Supabase session', a
   assert.equal(checkIn.status, 401);
 });
 
+test('reservation and hold endpoints require an authenticated Supabase session', async () => {
+  const libraryId = '24537883-9e7f-4e42-8e88-0d98e34e1f3b';
+  const staffQueue = await fetch(`${baseUrl}/api/libraries/${libraryId}/reservations`);
+  assert.equal(staffQueue.status, 401);
+  const readerQueue = await fetch(`${baseUrl}/api/reader/portal/reservations`);
+  assert.equal(readerQueue.status, 401);
+  const create = await fetch(`${baseUrl}/api/reader/portal/reservations`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reader_id: '24537883-9e7f-4e42-8e88-0d98e34e1f3b', book_id: '24537883-9e7f-4e42-8e88-0d98e34e1f3b' }),
+  });
+  assert.equal(create.status, 401);
+});
+
 test('circulation endpoints require an authenticated Supabase session', async () => {
   const response = await fetch(`${baseUrl}/api/libraries/24537883-9e7f-4e42-8e88-0d98e34e1f3b/loans`);
   assert.equal(response.status, 401);
