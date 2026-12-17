@@ -163,15 +163,19 @@ function Dashboard({ user, library, onSwitchLibrary }) {
       </button>
 
       <div className="nav-scroll">
-        {navGroups.map(group => <div className="nav-group" key={group.label}>
+        {navGroups.map(group => {
+          const visibleItems = group.items.filter(item => item.id !== 'Subscriptions' || library.role === 'owner');
+          if (!visibleItems.length) return null;
+          return <div className="nav-group" key={group.label}>
           <div className="nav-label">{group.label}</div>
-          {group.items.map(item => {
+          {visibleItems.map(item => {
             const Icon = item.icon;
             return <button key={item.id} className={`nav-item ${activePage === item.id ? 'nav-item--active' : ''}`} onClick={() => { setActivePage(item.id); setMobileNavOpen(false); }}>
               <Icon size={18} strokeWidth={1.8}/><span>{item.label}</span>{item.count && <span className="nav-count">{item.count}</span>}
             </button>;
           })}
-        </div>)}
+        </div>;
+        })}
       </div>
 
       <div className="sidebar-bottom">
@@ -182,7 +186,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
           <button onClick={() => notify('Help centre is coming soon.')}>Explore Mctaba <ArrowRight size={14}/></button>
         </div>
         <button className="profile-button" onClick={onSwitchLibrary}>
-          <div className="profile-avatar">{(user.displayName || user.email || 'L').slice(0, 2).toUpperCase()}</div><div className="profile-meta"><strong>{user.displayName || user.email}</strong><span>Library administrator · switch workspace</span></div><Ellipsis size={19} className="muted-icon"/>
+          <div className="profile-avatar">{(user.displayName || user.email || 'L').slice(0, 2).toUpperCase()}</div><div className="profile-meta"><strong>{user.displayName || user.email}</strong><span>{(library.role || 'member').replaceAll('_', ' ')} · switch workspace</span></div><Ellipsis size={19} className="muted-icon"/>
         </button>
       </div>
     </aside>
