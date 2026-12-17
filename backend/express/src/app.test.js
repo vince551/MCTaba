@@ -104,6 +104,10 @@ test('reservation and hold endpoints require an authenticated Supabase session',
   assert.equal(staffQueue.status, 401);
   const readerQueue = await fetch(`${baseUrl}/api/reader/portal/reservations`);
   assert.equal(readerQueue.status, 401);
+  const catalogue = await fetch(`${baseUrl}/api/reader/portal/catalogue`);
+  assert.equal(catalogue.status, 401);
+  const cancel = await fetch(`${baseUrl}/api/libraries/${libraryId}/reservations/24537883-9e7f-4e42-8e88-0d98e34e1f3b/cancel`, { method: 'POST' });
+  assert.equal(cancel.status, 401);
   const create = await fetch(`${baseUrl}/api/reader/portal/reservations`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reader_id: '24537883-9e7f-4e42-8e88-0d98e34e1f3b', book_id: '24537883-9e7f-4e42-8e88-0d98e34e1f3b' }),
