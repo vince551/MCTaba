@@ -120,6 +120,17 @@ billingRouter.get('/libraries/:libraryId/billing', async (request, response, nex
   const client = await pool.connect();
   try {
     await ownerLibrary(client, request.params.libraryId, request.user.id);
+    await client.query(
+      `UPDATE subscriptions
+       SET status = 'expired', updated_at = now()
+       WHERE library_id = $1
+         AND status IN ('trialing', 'active')
+         AND (
+           COALESCE(current_period_end, trial_ends_at) IS NULL
+           OR COALESCE(current_period_end, trial_ends_at) <= now()
+         )`,
+      [request.params.libraryId],
+    );
     const result = await client.query('SELECT * FROM subscriptions WHERE library_id = $1', [request.params.libraryId]);
     return response.json({ subscription: subscriptionView(result.rows[0]) });
   } catch (error) {
