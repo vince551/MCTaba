@@ -33,6 +33,22 @@ function validLibraryId(request, response) {
   return true;
 }
 
+async function notifyReservationReady(client, libraryId, reservationId) {
+  await client.query(
+    `INSERT INTO notifications
+       (library_id, recipient_user_id, reservation_id, notification_type, title, message, scheduled_for)
+     SELECT $1, m.user_id, $2, 'reservation_ready', 'Reserved book ready for collection',
+            'A returned copy has been assigned to the next reader in the reservation queue.',
+            (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Nairobi')::date
+     FROM memberships m
+     WHERE m.library_id = $1 AND m.status = 'active'
+       AND m.role IN ('owner', 'admin', 'librarian', 'staff')
+     ON CONFLICT (library_id, recipient_user_id, reservation_id, notification_type, scheduled_for)
+       WHERE reservation_id IS NOT NULL DO NOTHING`,
+    [libraryId, reservationId],
+  );
+}
+
 function canManage(role) {
   return ['owner', 'admin', 'librarian', 'staff'].includes(role);
 }
@@ -331,6 +347,7 @@ circulationRouter.post('/libraries/:libraryId/loans/:loanId/return', async (requ
          WHERE id = $1 AND library_id = $2`,
         [loan.copy_id, request.params.libraryId],
       );
+      await notifyReservationReady(client, request.params.libraryId, nextReservation.rows[0].id);
     }
     await client.query(
       `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id)
