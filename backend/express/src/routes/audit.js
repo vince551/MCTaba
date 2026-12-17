@@ -31,6 +31,8 @@ auditRouter.get('/libraries/:libraryId/audit-logs', async (request, response, ne
                 WHEN 'loan.renewed' THEN 'Renewed a loan'
                 WHEN 'book.created' THEN 'Added a book title'
                 WHEN 'reader.created' THEN 'Registered a reader'
+                WHEN 'attendance.checked_in' THEN 'Checked a learner into the library'
+                WHEN 'attendance.checked_out' THEN 'Checked a learner out of the library'
                 ELSE INITCAP(REPLACE(REPLACE(a.action, '.', ' '), '_', ' '))
               END AS description
        FROM audit_logs a

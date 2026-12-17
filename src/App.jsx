@@ -7,7 +7,7 @@ import {
   CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Command, Download,
   Ellipsis, FileBarChart, Filter, LayoutDashboard, Menu, Plus,
   Search, Settings2, ShieldCheck, Sparkles, Users, X, ArrowLeftRight,
-  CircleAlert, CheckCircle2, Bookmark, Mail, CreditCard, ScanLine, History
+  CircleAlert, CheckCircle2, Bookmark, Mail, CreditCard, ScanLine, History, UserCheck
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiRequest, normalizeBook, normalizeUser, signOut } from './api.js';
@@ -18,6 +18,7 @@ const navGroups = [
     { id: 'Overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'Inventory', label: 'Book inventory', icon: BookOpen },
     { id: 'Circulation', label: 'Circulation', icon: ArrowLeftRight },
+    { id: 'Attendance', label: 'Learner attendance', icon: UserCheck },
     { id: 'RenewalRequests', label: 'Renewal requests', icon: CalendarDays },
     { id: 'Members', label: 'Members', icon: Users },
   ]},
@@ -127,6 +128,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
     Overview: 'Here’s what’s happening in your library today.',
     Inventory: 'Keep your collection organized and easy to find.',
     Circulation: 'Track checkouts, returns and upcoming due dates.',
+    Attendance: 'Record learner arrivals and departures in your library.',
     RenewalRequests: 'Review reader requests to extend their borrowing period.',
     Members: 'Manage your readers and their library activity.',
     Reports: 'Understand how your library is being used.',
@@ -219,6 +221,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Overview' && <Overview books={books} dashboard={dashboard} loading={dashboardLoading} setActivePage={setActivePage} notify={notify} range={range} setRange={setRange}/>}
         {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify}/>}
         {activePage === 'Circulation' && <Circulation notify={notify} library={library} user={user} />}
+        {activePage === 'Attendance' && <Attendance notify={notify} library={library} />}
         {activePage === 'RenewalRequests' && <RenewalRequests notify={notify} library={library} />}
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
         {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify} library={library}/>}
@@ -451,6 +454,114 @@ function Circulation({ notify, library, user }) {
   </>;
 }
 
+
+function Attendance({ notify, library }) {
+  const [readers, setReaders] = useState([]);
+  const [visits, setVisits] = useState([]);
+  const [selectedReader, setSelectedReader] = useState('');
+  const [note, setNote] = useState('');
+  const [query, setQuery] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const loadAttendance = async () => {
+    if (!library?.id) return;
+    const [readerResult, attendanceResult] = await Promise.all([
+      apiRequest(`/api/libraries/${library.id}/readers`),
+      apiRequest(`/api/libraries/${library.id}/attendance`),
+    ]);
+    setReaders((readerResult.data || []).filter((reader) => reader.status === 'active'));
+    setVisits(attendanceResult.data || []);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      try {
+        const [readerResult, attendanceResult] = await Promise.all([
+          apiRequest(`/api/libraries/${library.id}/readers`),
+          apiRequest(`/api/libraries/${library.id}/attendance`),
+        ]);
+        if (!cancelled) {
+          setReaders((readerResult.data || []).filter((reader) => reader.status === 'active'));
+          setVisits(attendanceResult.data || []);
+        }
+      } catch (error) {
+        if (!cancelled) notify(error.message || 'Could not load the attendance register.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    if (library?.id) load();
+    return () => { cancelled = true; };
+  }, [library?.id]);
+
+  const inside = visits.filter((visit) => !visit.checked_out_at);
+  const completed = visits.filter((visit) => visit.checked_out_at);
+  const filteredVisits = visits.filter((visit) =>
+    [visit.reader_name || '', visit.reader_type || ''].some((value) => value.toLowerCase().includes(query.toLowerCase()))
+  );
+
+  const checkIn = async (event) => {
+    event.preventDefault();
+    if (!selectedReader) return;
+    setSaving(true);
+    try {
+      await apiRequest(`/api/libraries/${library.id}/attendance/check-in`, {
+        method: 'POST', body: { reader_id: selectedReader, note: note.trim() || null },
+      });
+      setSelectedReader('');
+      setNote('');
+      await loadAttendance();
+      notify('Learner checked in successfully.');
+    } catch (error) {
+      notify(error.message || 'Could not check in this learner.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const checkOut = async (visitId) => {
+    setSaving(true);
+    try {
+      await apiRequest(`/api/libraries/${library.id}/attendance/${visitId}/check-out`, { method: 'POST' });
+      await loadAttendance();
+      notify('Learner checked out successfully.');
+    } catch (error) {
+      notify(error.message || 'Could not check out this learner.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return <>
+    <div className="stats-grid stats-grid--three">
+      <article className="stat-card"><div className="stat-top"><span>Visits today</span><div className="stat-icon stat-icon--green"><Users size={18}/></div></div><div className="stat-value">{visits.length}</div><div className="stat-bottom"><span className="stat-detail">Learner arrivals recorded</span></div></article>
+      <article className="stat-card"><div className="stat-top"><span>Currently inside</span><div className="stat-icon stat-icon--orange"><UserCheck size={18}/></div></div><div className="stat-value">{inside.length}</div><div className="stat-bottom"><span className="stat-detail">Not yet checked out</span></div></article>
+      <article className="stat-card"><div className="stat-top"><span>Completed visits</span><div className="stat-icon stat-icon--purple"><CheckCircle2 size={18}/></div></div><div className="stat-value">{completed.length}</div><div className="stat-bottom"><span className="stat-detail">Departures recorded</span></div></article>
+    </div>
+    <form className="panel circulation-checkout" onSubmit={checkIn}>
+      <div className="panel-heading"><div><h3>Check a learner in</h3><p>Record the learner's arrival at {library.name}.</p></div><Badge tone="success">Attendance register</Badge></div>
+      <div className="circulation-form-grid">
+        <label>Learner<select required value={selectedReader} onChange={(event) => setSelectedReader(event.target.value)}><option value="">Select a registered learner</option>{readers.map((reader) => <option key={reader.id} value={reader.id}>{reader.name} · {reader.type}</option>)}</select></label>
+        <label>Visit note <span className="optional-label">OPTIONAL</span><input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. Reading, research, study session"/></label>
+      </div>
+      {readers.length === 0 && <p className="circulation-help">Register learners in Members before recording attendance.</p>}
+      <div className="modal-actions"><button className="button button--primary" type="submit" disabled={saving || !selectedReader}><UserCheck size={16}/>{saving ? 'Recording…' : 'Check in learner'}</button></div>
+    </form>
+    <section className="panel table-panel">
+      <div className="panel-heading"><div><h3>Today's attendance <span className="subtle-count">{visits.length}</span></h3><p>Live arrivals and departures · East Africa Time</p></div><div className="inventory-search"><Search size={16}/><input placeholder="Search learner..." value={query} onChange={(event) => setQuery(event.target.value)}/></div></div>
+      <div className="table-scroll"><table><thead><tr><th>LEARNER</th><th>CHECKED IN</th><th>CHECKED OUT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
+        {filteredVisits.map((visit, index) => <tr key={visit.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{(visit.reader_name || 'L').split(/\\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div><strong>{visit.reader_name}</strong><span>{visit.reader_type || 'Learner'}{visit.note ? ` · ${visit.note}` : ''}</span></div></div></td><td>{new Date(visit.checked_in_at).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' })}</td><td>{visit.checked_out_at ? new Date(visit.checked_out_at).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : '—'}</td><td><Badge tone={visit.checked_out_at ? 'neutral' : 'success'}>{visit.checked_out_at ? 'Checked out' : 'Inside library'}</Badge></td><td>{!visit.checked_out_at ? <button className="text-link" disabled={saving} onClick={() => checkOut(visit.id)}>Check out <ArrowRight size={13}/></button> : <span className="muted-copy">Completed</span>}</td></tr>)}
+      </tbody></table>
+      {loading && <div className="empty-state"><Clock3 size={24}/><strong>Loading attendance…</strong><span>Retrieving today's learner visits.</span></div>}
+      {!loading && filteredVisits.length === 0 && <div className="empty-state"><UserCheck size={28}/><strong>{query ? 'No matching learners' : 'No visits recorded today'}</strong><span>{query ? 'Try another learner name.' : 'Check in a learner when they arrive at the library.'}</span></div>}</div>
+      <div className="table-footer"><span>{inside.length} currently inside · {completed.length} checked out</span><span>Attendance records are saved securely</span></div>
+    </section>
+  </>;
+}
+
 function Members({ notify, library, user }) {
   const [members, setMembers] = useState([]);
   const [query, setQuery] = useState('');
@@ -569,6 +680,8 @@ function ActivityLog({ library }) {
     if (item.action === 'loan.returned') return 'A borrowed copy was checked back into the library.';
     if (item.action === 'book.created') return 'A new title was added to the catalogue.';
     if (item.action === 'reader.created') return 'A new reader profile was registered.';
+    if (item.action === 'attendance.checked_in') return 'A learner was checked into the library.';
+    if (item.action === 'attendance.checked_out') return 'A learner was checked out of the library.';
     return item.resource_type ? `Updated ${item.resource_type.replaceAll('_', ' ')} record.` : 'Library activity recorded.';
   };
 

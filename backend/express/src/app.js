@@ -12,6 +12,7 @@ import { librariesRouter } from './routes/libraries.js';
 import { booksRouter } from './routes/books.js';
 import { readersRouter } from './routes/readers.js';
 import { circulationRouter } from './routes/circulation.js';
+import { attendanceRouter } from './routes/attendance.js';
 import { billingRouter, handleMpesaCallback } from './routes/billing.js';
 import { readerPortalRouter } from './routes/reader-portal.js';
 import { workspaceRouter } from './routes/workspace.js';
@@ -51,6 +52,7 @@ app.use('/api', auditRouter);
 app.use('/api', booksRouter);
 app.use('/api', readersRouter);
 app.use('/api', circulationRouter);
+app.use('/api', attendanceRouter);
 app.use('/api', billingRouter);
 
 app.use((_request, response) => {
