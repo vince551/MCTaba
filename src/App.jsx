@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AuthPortal from './AuthPortal.jsx';
 import ReaderPortal from './ReaderPortal.jsx';
 import AttendanceReports from './AttendanceReports.jsx';
 import WorkspaceSettings from './WorkspaceSettings.jsx';
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookMarked, BookOpen,
-  CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Command, Download,
+  CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Command, Download, Upload,
   Ellipsis, FileBarChart, Filter, LayoutDashboard, Menu, Plus,
   Search, Settings2, ShieldCheck, Sparkles, Users, X, ArrowLeftRight,
   CircleAlert, CheckCircle2, Bookmark, Mail, CreditCard, ScanLine, History, UserCheck
@@ -222,7 +222,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         
 
         {activePage === 'Overview' && <Overview books={books} dashboard={dashboard} loading={dashboardLoading} setActivePage={setActivePage} notify={notify} range={range} setRange={setRange}/>}
-        {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify}/>}
+        {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify} library={library} onImported={async () => { const refreshed = await apiRequest(`/api/libraries/${library.id}/books`); setBooks((refreshed.data || []).map(normalizeBook)); }} />}
         {activePage === 'Circulation' && <Circulation notify={notify} library={library} user={user} />}
         {activePage === 'Attendance' && <Attendance notify={notify} library={library} />}
         {activePage === 'RenewalRequests' && <RenewalRequests notify={notify} library={library} />}
@@ -289,8 +289,57 @@ function Overview({ books, dashboard, loading, setActivePage, notify, range, set
     </div>
   </>;
 }
-function Inventory({ books, query, setQuery, onAdd, onExport, notify }) {
-  return <><div className="inventory-toolbar"><div className="inventory-search"><Search size={17}/><input placeholder="Search title, author, ISBN..." value={query} onChange={e => setQuery(e.target.value)}/><kbd>/</kbd></div><button className="button button--secondary" onClick={() => notify('Category filters will be connected to the live catalogue.')}><Filter size={15}/> Filters</button><button className="button button--secondary" onClick={onExport}><Download size={15}/> Export</button><button className="button button--primary" onClick={onAdd}><Plus size={16}/> Add a book</button></div><section className="panel table-panel"><div className="panel-heading"><div><h3>All books <span className="subtle-count">{books.length}</span></h3><p>Manage titles in your collection</p></div><button className="icon-button" aria-label="More inventory actions" onClick={() => notify('More inventory actions are coming soon.')}><Ellipsis size={20}/></button></div><div className="table-scroll"><table><thead><tr><th>BOOK</th><th>ISBN</th><th>CATEGORY</th><th>COPIES</th><th>AVAILABILITY</th><th/></tr></thead><tbody>{books.map(book => <tr key={book.id}><td><div className="table-book"><div className={`table-book-cover book-cover--${book.color}`}><BookOpen size={17}/></div><div><strong>{book.title}</strong><span>{book.author}</span></div></div></td><td className="isbn-cell">{book.isbn}</td><td><span className="category-pill">{book.category}</span></td><td><strong>{book.copies}</strong></td><td><div className="availability-cell"><span className="availability-track"><i style={{ width: `${book.copies ? (book.available / book.copies) * 100 : 0}%` }}/></span><span>{book.available}/{book.copies}</span></div></td><td><button className="icon-button" aria-label={`Book actions for ${book.title}`} onClick={() => notify(`Book actions for “${book.title}” will be enabled with live data.`)}><Ellipsis size={18}/></button></td></tr>)}</tbody></table>{books.length === 0 && <div className="empty-state"><BookOpen size={28}/><strong>No books found</strong><span>Try a different search or add a new book.</span></div>}</div><div className="table-footer"><span>Showing {books.length} {books.length === 1 ? 'title' : 'titles'}</span><span>Live Mctaba inventory</span></div></section></>;
+function Inventory({ books, query, setQuery, onAdd, onExport, notify, library, onImported }) {
+  const [importRows, setImportRows] = useState(null);
+  const [importName, setImportName] = useState('');
+  const [importing, setImporting] = useState(false);
+  const fileInput = useRef(null);
+  const parseCsv = (source) => {
+    const rows = []; let row = [], cell = '', quoted = false;
+    for (let i = 0; i < source.length; i += 1) {
+      const char = source[i];
+      if (quoted && char === '"' && source[i + 1] === '"') { cell += '"'; i += 1; }
+      else if (char === '"') quoted = !quoted;
+      else if (char === ',' && !quoted) { row.push(cell.trim()); cell = ''; }
+      else if ((char === '\n' || char === '\r') && !quoted) {
+        if (char === '\r' && source[i + 1] === '\n') i += 1;
+        row.push(cell.trim()); cell = ''; if (row.some((v) => v !== '')) rows.push(row); row = [];
+      } else cell += char;
+    }
+    row.push(cell.trim()); if (row.some((v) => v !== '')) rows.push(row);
+    if (rows.length < 2) throw new Error('The CSV needs a header row and at least one book.');
+    const headers = rows[0].map((v) => v.toLowerCase().replace(/^\uFEFF/, '').trim());
+    const titleIndex = headers.indexOf('title'), authorIndex = headers.indexOf('author');
+    if (titleIndex < 0 || authorIndex < 0) throw new Error('CSV headers must include title and author.');
+    if (rows.length - 1 > 250) throw new Error('Import up to 250 books per file.');
+    return rows.slice(1).map((values, index) => ({
+      title: values[titleIndex] || '', author: values[authorIndex] || '',
+      category: values[headers.indexOf('category')] || 'Uncategorized',
+      isbn: values[headers.indexOf('isbn')] || null, copies: values[headers.indexOf('copies')] || '1',
+      _row: index + 2,
+    }));
+  };
+  const chooseCsv = async (event) => {
+    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+    try {
+      const rows = parseCsv(await file.text());
+      const invalid = rows.find((item) => !item.title || !item.author || !Number.isInteger(Number(item.copies)) || Number(item.copies) < 1 || Number(item.copies) > 300);
+      if (invalid) throw new Error(`Check row ${invalid._row}: title, author and a copy count from 1 to 300 are required.`);
+      setImportRows(rows); setImportName(file.name);
+    } catch (error) { notify(error.message || 'Could not read this CSV file.'); }
+  };
+  const runImport = async () => {
+    setImporting(true);
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/books/import`, {
+        method: 'POST', body: { books: importRows.map(({ _row, ...book }) => ({ ...book, copies: Number(book.copies) })) },
+      });
+      setImportRows(null); setImportName(''); await onImported();
+      notify(`${result.data.imported} book titles imported; ${result.data.skipped} duplicate rows skipped.`);
+    } catch (error) { notify(error.message || 'Book import failed.'); }
+    finally { setImporting(false); }
+  };
+  return <><div className="inventory-toolbar"><div className="inventory-search"><Search size={17}/><input placeholder="Search title, author, ISBN..." value={query} onChange={e => setQuery(e.target.value)}/><kbd>/</kbd></div><button className="button button--secondary" onClick={() => notify('Category filters will be connected to the live catalogue.')}><Filter size={15}/> Filters</button><button className="button button--secondary" onClick={() => fileInput.current?.click()}><Upload size={15}/> Import CSV</button><input ref={fileInput} type="file" accept=".csv,text/csv" hidden onChange={chooseCsv}/><button className="button button--secondary" onClick={onExport}><Download size={15}/> Export</button><button className="button button--primary" onClick={onAdd}><Plus size={16}/> Add a book</button></div>{importRows && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !importing) setImportRows(null); }}><section className="modal-card"><div className="modal-heading"><div><span className="eyebrow">BULK IMPORT</span><h2>Review book import</h2><p>{importName} · {importRows.length} rows ready to import</p></div><button className="icon-button" disabled={importing} onClick={() => setImportRows(null)} aria-label="Close import preview"><X size={19}/></button></div><div className="table-scroll"><table><thead><tr><th>TITLE</th><th>AUTHOR</th><th>CATEGORY</th><th>COPIES</th></tr></thead><tbody>{importRows.slice(0, 6).map((book) => <tr key={book._row}><td>{book.title}</td><td>{book.author}</td><td>{book.category}</td><td>{book.copies}</td></tr>)}</tbody></table></div>{importRows.length > 6 && <p className="muted-copy">Showing first 6 rows. All {importRows.length} rows will be processed.</p>}<p className="circulation-help">Required columns: title, author. Optional: category, isbn, copies. Duplicate ISBNs already in this library are skipped. Every imported copy gets its own barcode.</p><div className="modal-actions"><button className="button button--secondary" disabled={importing} onClick={() => setImportRows(null)}>Cancel</button><button className="button button--primary" disabled={importing} onClick={runImport}><Upload size={15}/>{importing ? 'Importing…' : `Import ${importRows.length} rows`}</button></div></section></div>}<section className="panel table-panel"><div className="panel-heading"><div><h3>All books <span className="subtle-count">{books.length}</span></h3><p>Manage titles in your collection</p></div><button className="icon-button" aria-label="More inventory actions" onClick={() => notify('More inventory actions are coming soon.')}><Ellipsis size={20}/></button></div><div className="table-scroll"><table><thead><tr><th>BOOK</th><th>ISBN</th><th>CATEGORY</th><th>COPIES</th><th>AVAILABILITY</th><th/></tr></thead><tbody>{books.map(book => <tr key={book.id}><td><div className="table-book"><div className={`table-book-cover book-cover--${book.color}`}><BookOpen size={17}/></div><div><strong>{book.title}</strong><span>{book.author}</span></div></div></td><td className="isbn-cell">{book.isbn}</td><td><span className="category-pill">{book.category}</span></td><td><strong>{book.copies}</strong></td><td><div className="availability-cell"><span className="availability-track"><i style={{ width: `${book.copies ? (book.available / book.copies) * 100 : 0}%` }}/></span><span>{book.available}/{book.copies}</span></div></td><td><button className="icon-button" aria-label={`Book actions for ${book.title}`} onClick={() => notify(`Book actions for “${book.title}” will be enabled with live data.`)}><Ellipsis size={18}/></button></td></tr>)}</tbody></table>{books.length === 0 && <div className="empty-state"><BookOpen size={28}/><strong>No books found</strong><span>Try a different search or add a new book.</span></div>}</div><div className="table-footer"><span>Showing {books.length} {books.length === 1 ? 'title' : 'titles'}</span><span>Live Mctaba inventory</span></div></section></>;
 }
 
 function Circulation({ notify, library, user }) {

@@ -64,6 +64,17 @@ test('reader endpoints require an authenticated Supabase session', async () => {
   assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
 });
 
+test('bulk book import requires an authenticated Supabase session', async () => {
+  const libraryId = '24537883-9e7f-4e42-8e88-0d98e34e1f3b';
+  const response = await fetch(`${baseUrl}/api/libraries/${libraryId}/books/import`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ books: [{ title: 'Test book', author: 'Test author', copies: 1 }] }),
+  });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: 'A valid Supabase access token is required.' });
+});
+
 test('learner attendance endpoints require an authenticated Supabase session', async () => {
   const libraryId = '24537883-9e7f-4e42-8e88-0d98e34e1f3b';
   const register = await fetch(`${baseUrl}/api/libraries/${libraryId}/attendance`);
