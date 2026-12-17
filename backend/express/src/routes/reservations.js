@@ -26,7 +26,7 @@ async function promoteNext(client, libraryId, bookId, copyId) {
     `SELECT id FROM book_reservations
      WHERE library_id = $1 AND book_id = $2 AND status = 'queued'
      ORDER BY created_at ASC, id ASC
-     FOR UPDATE SKIP LOCKED LIMIT 1`,
+     LIMIT 1 FOR UPDATE SKIP LOCKED`,
     [libraryId, bookId],
   );
   if (!next.rows[0]) return null;
