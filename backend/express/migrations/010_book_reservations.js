@@ -37,6 +37,7 @@ export async function up(pgm) {
 }
 
 export async function down(pgm) {
+  pgm.sql("UPDATE book_copies SET status = 'available', updated_at = CURRENT_TIMESTAMP WHERE status = 'reserved'");
   pgm.dropTable('book_reservations');
   pgm.dropConstraint('book_copies', 'book_copies_status_check');
   pgm.addConstraint('book_copies', 'book_copies_status_check', {
