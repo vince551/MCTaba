@@ -281,10 +281,11 @@ circulationRouter.post('/libraries/:libraryId/loans/:loanId/return', async (requ
   try {
     await client.query('BEGIN');
     const selected = await client.query(
-      `SELECT id, copy_id, status
-       FROM loans
-       WHERE id = $1 AND library_id = $2
-       FOR UPDATE`,
+      `SELECT l.id, l.copy_id, l.status, c.book_id
+       FROM loans l
+       JOIN book_copies c ON c.id = l.copy_id AND c.library_id = l.library_id
+       WHERE l.id = $1 AND l.library_id = $2
+       FOR UPDATE OF l, c`,
       [request.params.loanId, request.params.libraryId],
     );
     const loan = selected.rows[0];
