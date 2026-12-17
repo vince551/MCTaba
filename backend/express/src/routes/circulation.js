@@ -130,6 +130,19 @@ circulationRouter.post('/libraries/:libraryId/loans/checkout', async (request, r
     }
 
     const copy = eligible.rows[0];
+    const policyResult = await client.query('SELECT loan_period_days, max_active_loans FROM libraries WHERE id = $1', [request.params.libraryId]);
+    const policy = policyResult.rows[0] || { loan_period_days: 14, max_active_loans: 5 };
+    const requestedDueAt = new Date(due_at);
+    const maximumDueAt = Date.now() + Number(policy.loan_period_days) * 24 * 60 * 60 * 1000;
+    if (requestedDueAt.getTime() > maximumDueAt + 60 * 1000) {
+      await client.query('ROLLBACK');
+      return response.status(400).json({ error: 'The due date exceeds this library’s configured loan period of ' + policy.loan_period_days + ' days.' });
+    }
+    const activeLoans = await client.query('SELECT COUNT(*)::int AS count FROM loans WHERE library_id = $1 AND reader_id = $2 AND status = $3', [request.params.libraryId, reader_id, 'active']);
+    if (Number(activeLoans.rows[0].count) >= Number(policy.max_active_loans)) {
+      await client.query('ROLLBACK');
+      return response.status(409).json({ error: 'This reader has reached the library’s maximum of ' + policy.max_active_loans + ' active loans.' });
+    }
     const inserted = await client.query(
       `INSERT INTO loans (library_id, copy_id, reader_id, checked_out_by, due_at)
        VALUES ($1, $2, $3, $4, $5)
@@ -201,6 +214,11 @@ circulationRouter.post('/libraries/:libraryId/loans/:loanId/renew', async (reque
       [request.params.loanId, request.params.libraryId],
     );
     const loan = selected.rows[0];
+    const renewPolicy = await client.query('SELECT allow_renewals FROM libraries WHERE id = $1', [request.params.libraryId]);
+    if (renewPolicy.rows[0]?.allow_renewals === false) {
+      await client.query('ROLLBACK');
+      return response.status(403).json({ error: 'Loan renewals are disabled by this library.' });
+    }
     if (!loan) {
       await client.query('ROLLBACK');
       return response.status(404).json({ error: 'Loan record not found.' });
