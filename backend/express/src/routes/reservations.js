@@ -204,6 +204,52 @@ reservationsRouter.post('/reader/portal/reservations/:reservationId/cancel', asy
   finally { client.release(); }
 });
 
+reservationsRouter.post('/libraries/:libraryId/reservations/:reservationId/cancel', async (request, response, next) => {
+  const { libraryId, reservationId } = request.params;
+  if (!uuid.safeParse(libraryId).success || !uuid.safeParse(reservationId).success) return response.status(400).json({ error: 'Valid library and reservation IDs are required.' });
+  try {
+    const access = await membership(libraryId, request.user.id);
+    if (!access) return response.status(404).json({ error: 'Library workspace not found.' });
+    if (!['owner', 'admin', 'librarian', 'staff'].includes(access.role)) return response.status(403).json({ error: 'You cannot manage reservations.' });
+  } catch (error) { return next(error); }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const selected = await client.query(
+      `SELECT id, book_id, held_copy_id, status FROM book_reservations
+       WHERE id = $1 AND library_id = $2 FOR UPDATE`,
+      [reservationId, libraryId],
+    );
+    const row = selected.rows[0];
+    if (!row) { await client.query('ROLLBACK'); return response.status(404).json({ error: 'Reservation not found.' }); }
+    if (!['queued', 'ready'].includes(row.status)) {
+      await client.query('ROLLBACK');
+      return response.status(409).json({ error: 'This reservation is no longer active.' });
+    }
+    await client.query(
+      `UPDATE book_reservations SET status = 'cancelled', cancelled_at = CURRENT_TIMESTAMP,
+       held_copy_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+      [row.id],
+    );
+    if (row.held_copy_id) {
+      await client.query(
+        `UPDATE book_copies SET status = 'available', updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1 AND library_id = $2 AND status = 'reserved'`,
+        [row.held_copy_id, libraryId],
+      );
+      await promoteNext(client, libraryId, row.book_id, row.held_copy_id);
+    }
+    await client.query(
+      `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id)
+       VALUES ($1, $2, 'reservation.cancelled_by_staff', 'book_reservation', $3)`,
+      [libraryId, request.user.id, row.id],
+    );
+    await client.query('COMMIT');
+    return response.status(200).json({ data: { id: row.id, status: 'cancelled' } });
+  } catch (error) { await client.query('ROLLBACK'); return next(error); }
+  finally { client.release(); }
+});
+
 reservationsRouter.get('/libraries/:libraryId/reservations', async (request, response, next) => {
   const libraryId = request.params.libraryId;
   if (!uuid.safeParse(libraryId).success) return response.status(400).json({ error: 'A valid library ID is required.' });
