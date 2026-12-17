@@ -37,7 +37,7 @@ function canManage(role) {
 
 attendanceRouter.get('/libraries/:libraryId/attendance/report', async (request, response, next) => {
   if (!validLibraryId(request, response)) return;
-  const datePattern = /^\\d{4}-\\d{2}-\\d{2}$/;
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
   const startDate = request.query.start_date;
   const endDate = request.query.end_date;
   const validDate = (value) => typeof value === 'string'
