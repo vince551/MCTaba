@@ -102,6 +102,8 @@ async function expireLibraryHolds(client, libraryId) {
     [libraryId],
   );
   for (const hold of expired.rows) {
+    await notifyLibraryStaff(client, libraryId, hold.id, 'reservation_expired',
+      'Reservation hold expired', 'A collection window ended. The copy has been released to the next reader in the queue.');
     await client.query(
       `UPDATE book_reservations SET status = 'expired', held_copy_id = NULL,
        updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
@@ -337,6 +339,8 @@ reservationsRouter.post('/libraries/:libraryId/reservations/:reservationId/cance
       );
       await promoteNext(client, libraryId, row.book_id, row.held_copy_id);
     }
+    await notifyLibraryStaff(client, libraryId, row.id, 'reservation_cancelled',
+      'Reservation cancelled by staff', 'A library staff member cancelled this reservation.');
     await client.query(
       `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id)
        VALUES ($1, $2, 'reservation.cancelled_by_staff', 'book_reservation', $3)`,
