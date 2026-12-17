@@ -44,9 +44,12 @@ circulationRouter.get('/libraries/:libraryId/copies', async (request, response, 
     const membership = await getMembership(request.params.libraryId, request.user.id);
     if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
     const result = await pool.query(
-      `SELECT c.id, c.book_id, c.barcode, c.status, c.created_at
+      `SELECT c.id, c.book_id, c.barcode, c.status, c.created_at,
+              br.reader_id AS reserved_for_reader_id
        FROM book_copies c
        JOIN books b ON b.id = c.book_id AND b.library_id = c.library_id
+       LEFT JOIN book_reservations br
+         ON br.held_copy_id = c.id AND br.library_id = c.library_id AND br.status = 'ready'
        WHERE c.library_id = $1 AND b.status = 'active'
        ORDER BY c.created_at DESC`,
       [request.params.libraryId],
