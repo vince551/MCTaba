@@ -379,7 +379,7 @@ function Circulation({ notify, library, user }) {
           status: String(reader.status || 'active').toLowerCase(),
         })));
         setCopies((copyResult.data || []).map((copy) => ({
-          ...copy, id: String(copy.id), bookId: String(copy.book_id), copyNumber: copy.barcode,
+          ...copy, id: String(copy.id), bookId: String(copy.book_id), copyNumber: copy.barcode, reservedForReaderId: copy.reserved_for_reader_id ? String(copy.reserved_for_reader_id) : '',
         })));
         setLoans((loanResult.data || []).map((loan) => ({
           ...loan, id: String(loan.id), bookId: String(loan.copy?.book?.id || ''),
@@ -396,6 +396,7 @@ function Circulation({ notify, library, user }) {
 
   const activeLoans = loans.filter((loan) => loan.status === 'active');
   const availableCopies = copies.filter((copy) => copy.status === 'available');
+  const checkoutCopies = copies.filter((copy) => copy.status === 'available' || (copy.status === 'reserved' && copy.reservedForReaderId === String(selectedReader)));
   const bookById = new Map(books.map((book) => [book.id, book]));
   const readerById = new Map(readers.map((reader) => [reader.id, reader]));
   const dueToday = activeLoans.filter((loan) => loan.dueAt?.toDate && loan.dueAt.toDate().toDateString() === new Date().toDateString()).length;
@@ -404,7 +405,7 @@ function Circulation({ notify, library, user }) {
   const checkout = async (event) => {
     event.preventDefault();
     if (!selectedCopy || !selectedReader || !dueAt) {
-      notify('Choose an available copy, a reader and a due date.');
+      notify('Choose an available copy or a copy held for this reader, a reader and a due date.');
       return;
     }
     setSaving(true);
@@ -484,13 +485,13 @@ function Circulation({ notify, library, user }) {
     {showCheckout && <form className="panel circulation-checkout" onSubmit={checkout}>
       <div className="panel-heading"><div><h3>New checkout</h3><p>Issue an available physical copy to an active reader.</p></div><button className="icon-button" type="button" aria-label="Close checkout form" onClick={() => setShowCheckout(false)}><X size={18}/></button></div>
       <div className="circulation-form-grid">
-        <label>Available copy<select required value={selectedCopy} onChange={(event) => setSelectedCopy(event.target.value)}><option value="">Choose a book copy</option>{availableCopies.map((copy) => <option key={copy.id} value={copy.id}>{bookById.get(copy.bookId)?.title || 'Unknown title'} · Copy {copy.copyNumber || '—'}</option>)}</select></label>
+        <label>Available or reserved copy<select required value={selectedCopy} onChange={(event) => setSelectedCopy(event.target.value)}><option value="">Choose a book copy</option>{checkoutCopies.map((copy) => <option key={copy.id} value={copy.id}>{bookById.get(copy.bookId)?.title || 'Unknown title'} · Copy {copy.copyNumber || '—'}{copy.status === 'reserved' ? ' · Held for this reader' : ''}</option>)}</select></label>
         <label>Reader<select required value={selectedReader} onChange={(event) => setSelectedReader(event.target.value)}><option value="">Choose a reader</option>{readers.filter((reader) => reader.status === 'active').map((reader) => <option key={reader.id} value={reader.id}>{reader.name}</option>)}</select></label>
         <label>Due date and time<input required type="datetime-local" value={dueAt} min={new Date().toISOString().slice(0, 16)} onChange={(event) => setDueAt(event.target.value)}/></label>
       </div>
-      {availableCopies.length === 0 && <p className="circulation-help">No copies are currently available. Add a book with copies in Inventory first.</p>}
+      {availableCopies.length === 0 && <p className="circulation-help">No copies are currently available for this reader. Reserved copies can only be checked out to the reader holding them.</p>}
       {readers.filter((reader) => reader.status === 'active').length === 0 && <p className="circulation-help">Register an active reader in Members before checking out books.</p>}
-      <div className="modal-actions"><button className="button button--secondary" type="button" onClick={() => setShowCheckout(false)}>Cancel</button><button className="button button--primary" type="submit" disabled={saving || !availableCopies.length || !readers.some((reader) => reader.status === 'active')}><ScanLine size={16}/>{saving ? 'Processing…' : 'Confirm checkout'}</button></div>
+      <div className="modal-actions"><button className="button button--secondary" type="button" onClick={() => setShowCheckout(false)}>Cancel</button><button className="button button--primary" type="submit" disabled={saving || !checkoutCopies.length || !readers.some((reader) => reader.status === 'active')}><ScanLine size={16}/>{saving ? 'Processing…' : 'Confirm checkout'}</button></div>
     </form>}
     <section className="panel table-panel">
       <div className="panel-heading"><div><h3>{showHistory ? 'Loan history' : 'Current loans'} <span className="subtle-count">{showHistory ? loans.length : activeLoans.length}</span></h3><p>Live circulation records for {library.name}</p></div><div className="panel-actions"><button className="button button--secondary" onClick={() => setShowHistory((value) => !value)}>{showHistory ? 'Current loans' : 'View history'}</button><button className="button button--primary" onClick={() => setShowCheckout((open) => !open)}><ScanLine size={16}/> New checkout</button></div></div>
