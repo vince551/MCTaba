@@ -65,6 +65,9 @@ booksRouter.post('/libraries/:libraryId/books', async (request, response, next) 
     });
   }
 
+  const totalCopies = parsed.data.books.reduce((total, book) => total + book.copies, 0);
+  if (totalCopies > 2000) return response.status(400).json({ error: 'A single import can create up to 2,000 physical copies.' });
+
   const client = await pool.connect();
   try {
     const membership = await getMembership(request.params.libraryId, request.user.id);
@@ -182,13 +185,21 @@ booksRouter.post('/libraries/:libraryId/books/import', async (request, response,
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
         [request.params.libraryId, bookInput.title, bookInput.author, bookInput.category, bookInput.isbn || null, request.user.id],
       );
+      const copyValues = [];
+      const copyParams = [];
       for (let copy = 0; copy < bookInput.copies; copy += 1) {
-        const barcode = `MCT-${randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`;
-        await client.query(
-          'INSERT INTO book_copies (library_id, book_id, barcode) VALUES ($1, $2, $3)',
-          [request.params.libraryId, inserted.rows[0].id, barcode],
+        const offset = copy * 3;
+        copyValues.push(`(${offset + 1}, ${offset + 2}, ${offset + 3})`);
+        copyParams.push(
+          request.params.libraryId,
+          inserted.rows[0].id,
+          `MCT-${randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`,
         );
       }
+      await client.query(
+        `INSERT INTO book_copies (library_id, book_id, barcode) VALUES ${copyValues.join(', ')}`,
+        copyParams,
+      );
       imported += 1;
     }
 
