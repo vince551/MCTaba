@@ -154,5 +154,6 @@ export default function AuthPortal({ user, onAuthReady, onLibraryReady }) {
       {mode === 'signin' ? <><button className="auth-text-button" onClick={() => { setMode('reset'); setError(''); setMessage(''); }}>Forgot password?</button><button className="auth-text-button" onClick={() => { setMode('signup'); setError(''); setMessage(''); }}>Create account</button></> : <button className="auth-text-button" onClick={() => { setMode('signin'); setError(''); setMessage(''); }}>Back to sign in</button>}
     </div>
     <div className="auth-note">Secure sign-in is powered by Supabase. Your library workspace is managed by Mctaba.</div>
+    <a className="auth-text-button" href="/?portal=reader">Access the reader portal →</a>
   </section></div>;
 }
