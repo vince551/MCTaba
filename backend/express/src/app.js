@@ -16,6 +16,7 @@ import { billingRouter, handleMpesaCallback } from './routes/billing.js';
 import { readerPortalRouter } from './routes/reader-portal.js';
 import { workspaceRouter } from './routes/workspace.js';
 import { requireSupabaseUser } from './middleware/require-supabase-user.js';
+import { subscriptionGate } from './middleware/subscription-gate.js';
 
 export const app = express();
 
@@ -41,6 +42,7 @@ app.post('/webhooks/mpesa', handleMpesaCallback);
 app.use('/auth', authRouter);
 app.use('/libraries', librariesRouter);
 app.use('/api', requireSupabaseUser);
+app.use('/api/libraries/:libraryId', subscriptionGate);
 app.use('/api', readerPortalRouter);
 app.use('/api', workspaceRouter);
 app.use('/api', dashboardRouter);
