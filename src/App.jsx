@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AuthPortal from './AuthPortal.jsx';
 import ReaderPortal from './ReaderPortal.jsx';
+import WorkspaceSettings from './WorkspaceSettings.jsx';
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookMarked, BookOpen,
   CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Command, Download,
@@ -219,7 +220,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify} library={library}/>}
         {activePage === 'Notifications' && <Notifications notify={notify} library={library} setActivePage={setActivePage}/>}
         {activePage === 'Activity' && <ActivityLog library={library}/>}
-        {activePage === 'Settings' && <Settings notify={notify}/>}
+        {activePage === 'Settings' && <WorkspaceSettings notify={notify} library={library} user={user}/>}
         {activePage === 'Subscriptions' && <Subscriptions notify={notify} library={library} />}
       </div>
       <footer className="app-footer"><span>© 2026 Mctaba</span><span><span className="footer-status"/> Workspace connected</span><span>Made for the love of libraries <BookOpen size={13}/></span></footer>
@@ -289,6 +290,7 @@ function Circulation({ notify, library, user }) {
   const [showCheckout, setShowCheckout] = useState(false);
   const [selectedCopy, setSelectedCopy] = useState('');
   const [selectedReader, setSelectedReader] = useState('');
+  const [loanPeriodDays, setLoanPeriodDays] = useState(14);
   const [dueAt, setDueAt] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 16));
   const [saving, setSaving] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -298,13 +300,17 @@ function Circulation({ notify, library, user }) {
     async function loadCirculation() {
       if (!library?.id) return;
       try {
-        const [bookResult, readerResult, copyResult, loanResult] = await Promise.all([
+        const [bookResult, readerResult, copyResult, loanResult, settingsResult] = await Promise.all([
           apiRequest(`/api/libraries/${library.id}/books`),
           apiRequest(`/api/libraries/${library.id}/readers`),
           apiRequest(`/api/libraries/${library.id}/copies`),
           apiRequest(`/api/libraries/${library.id}/loans`),
+          apiRequest(`/api/libraries/${library.id}/settings`),
         ]);
         if (cancelled) return;
+        const configuredDays = Number(settingsResult.settings?.loan_period_days || 14);
+        setLoanPeriodDays(configuredDays);
+        setDueAt(new Date(Date.now() + configuredDays * 86400000).toISOString().slice(0, 16));
         setBooks((bookResult.data || []).map(normalizeBook));
         setReaders((readerResult.data || []).map((reader) => ({
           ...reader, id: String(reader.id), type: reader.type || 'community',
@@ -390,7 +396,7 @@ function Circulation({ notify, library, user }) {
     const loan = loans.find((item) => String(item.id) === String(loanId));
     const currentDue = loan?.dueAt?.toDate ? loan.dueAt.toDate() : null;
     const base = currentDue && currentDue > new Date() ? currentDue : new Date();
-    const nextDue = new Date(base.getTime() + 14 * 86400000);
+    const nextDue = new Date(base.getTime() + loanPeriodDays * 86400000);
     setSaving(true);
     try {
       const result = await apiRequest(`/api/libraries/${library.id}/loans/${loanId}/renew`, {
@@ -399,7 +405,7 @@ function Circulation({ notify, library, user }) {
       setLoans((current) => current.map((item) => String(item.id) === String(loanId)
         ? { ...item, due_at: result.data.due_at, dueAt: { toDate: () => new Date(result.data.due_at) } }
         : item));
-      notify('Loan renewed for 14 more days. The change was recorded in the audit log.');
+      notify('Loan renewed for ' + loanPeriodDays + ' more days. The change was recorded in the audit log.');
     } catch (error) {
       notify(error.message || 'Could not renew this loan.');
     } finally {
@@ -790,10 +796,6 @@ function Subscriptions({ notify, library }) {
   </div>;
 }
 
-function Settings({ notify }) {
-  return <div className="settings-grid"><section className="panel settings-panel"><div className="panel-heading"><div><h3>Library profile</h3><p>Details readers and staff see about your library</p></div><div className="settings-profile-mark"><LibraryBig size={22}/></div></div><div className="settings-fields"><label>Library name<input defaultValue="Greenwood Academy Library"/></label><label>Library type<select defaultValue="School library"><option>School library</option><option>University library</option><option>Public library</option><option>Community library</option><option>Private library</option></select></label><label>Contact email<input defaultValue="library@greenwood.example" type="email"/></label><label>Location<input defaultValue="Nairobi, Kenya"/></label></div><div className="settings-actions"><button className="button button--primary" onClick={() => notify('Library profile editing is not connected yet; no changes were saved.')}>Save changes</button></div></section><section className="panel settings-panel"><div className="panel-heading"><div><h3>Workspace & access</h3><p>Manage security and library preferences</p></div><ShieldCheck size={20} className="muted-icon"/></div><div className="settings-option"><div><strong>Staff & permissions</strong><span>Invite librarians and assign roles</span></div><button className="button button--secondary" onClick={() => notify('Staff invitations are not connected yet. Member access remains controlled by the library owner.')}>Manage <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Loan policy</strong><span>Default loan period and borrowing limits</span></div><button className="button button--secondary" onClick={() => notify('Loan policy settings will be added with circulation workflows.')}>Configure <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Subscription plan</strong><span>M-Pesa Daraja subscription billing</span></div><button className="button button--secondary" onClick={() => notify('Subscription plans and payments use the M-Pesa Daraja billing API.')}>View plans <ArrowRight size={14}/></button></div><div className="settings-option"><div><strong>Security & audit</strong><span>Access controls and activity history</span></div><button className="button button--secondary" onClick={() => notify('Tenant access is enforced by the Mctaba API and must pass security tests before production use.')}>Review <ArrowRight size={14}/></button></div></section></div>;
-}
-
 function App() {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -828,6 +830,16 @@ function App() {
     try { await signOut(); } finally { setUser(null); setLibrary(null); window.location.assign('/'); }
   }, []);
   const switchLibrary = useCallback(() => setLibrary(null), []);
+
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get('staffInvite');
+    if (!user || !token) return;
+    let cancelled = false;
+    apiRequest('/api/staff/invitations/accept', { method: 'POST', body: { token } })
+      .then(() => { if (!cancelled) { window.history.replaceState({}, '', '/'); window.location.replace('/'); } })
+      .catch(error => { if (!cancelled) { window.history.replaceState({}, '', '/'); window.alert(error.message || 'This staff invitation could not be accepted.'); } });
+    return () => { cancelled = true; };
+  }, [user]);
 
   if (!authReady) {
     return <div className="auth-shell"><section className="auth-card"><div className="auth-brand"><img className="auth-logo-image" src="/icons/mctaba-logo.jpg" alt="Mctaba logo" /><span>mctaba<span className="auth-period">.</span></span></div><p className="auth-description">Loading your secure library workspace…</p></section></div>;

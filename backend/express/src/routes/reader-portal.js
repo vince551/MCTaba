@@ -96,6 +96,11 @@ readerPortalRouter.post('/reader/portal/renewal-requests', async (request, respo
       return response.status(404).json({ error: 'Active loan not found for this verified reader account.' });
     }
     const owned = ownedLoan.rows[0];
+    const policy = await client.query('SELECT allow_renewals FROM libraries WHERE id = $1', [owned.library_id]);
+    if (policy.rows[0]?.allow_renewals === false) {
+      await client.query('ROLLBACK');
+      return response.status(403).json({ error: 'This library is not accepting renewal requests.' });
+    }
     const inserted = await client.query(
       `INSERT INTO renewal_requests
         (library_id, reader_id, loan_id, requested_by_user_id, message)
@@ -166,10 +171,15 @@ readerPortalRouter.post('/libraries/:libraryId/renewal-requests/:requestId/decis
       return response.status(409).json({ error: 'This loan is no longer active and cannot be renewed.' });
     }
     if (parsed.data.decision === 'approved') {
+      const policy = await client.query('SELECT allow_renewals, loan_period_days FROM libraries WHERE id = $1', [libraryId]);
+      if (policy.rows[0]?.allow_renewals === false) {
+        await client.query('ROLLBACK');
+        return response.status(403).json({ error: 'Loan renewals are disabled by this library.' });
+      }
       await client.query(
-        `UPDATE loans SET due_at = GREATEST(due_at, CURRENT_TIMESTAMP) + INTERVAL '14 days',
-           updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND library_id = $2`,
-        [row.loan_id, libraryId],
+        `UPDATE loans SET due_at = GREATEST(due_at, CURRENT_TIMESTAMP) + make_interval(days => $1),
+           updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND library_id = $3`,
+        [Number(policy.rows[0]?.loan_period_days || 14), row.loan_id, libraryId],
       );
     }
     const updated = await client.query(

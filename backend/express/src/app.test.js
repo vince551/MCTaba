@@ -111,3 +111,26 @@ test('M-Pesa callback rejects malformed callback payloads', async () => {
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { ResultCode: 1, ResultDesc: 'Missing Daraja request identifiers.' });
 });
+
+test('workspace settings and staff-management endpoints require an authenticated Supabase session', async () => {
+  const libraryId = '24537883-9e7f-4e42-8e88-0d98e34e1f3b';
+  const settings = await fetch(`${baseUrl}/api/libraries/${libraryId}/settings`);
+  assert.equal(settings.status, 401);
+  const staff = await fetch(`${baseUrl}/api/libraries/${libraryId}/staff`);
+  assert.equal(staff.status, 401);
+  const invite = await fetch(`${baseUrl}/api/libraries/${libraryId}/staff/invitations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'staff@example.com', role: 'staff' }),
+  });
+  assert.equal(invite.status, 401);
+});
+
+test('staff invitation acceptance requires an authenticated Supabase session', async () => {
+  const response = await fetch(`${baseUrl}/api/staff/invitations/accept`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'a'.repeat(64) }),
+  });
+  assert.equal(response.status, 401);
+});
