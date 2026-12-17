@@ -151,7 +151,13 @@ reservationsRouter.post('/reader/portal/reservations', async (request, response,
       await client.query('ROLLBACK');
       return response.status(409).json({ error: 'You already have an active reservation for this title.' });
     }
-    const available = await client.query(
+    const waiting = await client.query(
+      `SELECT id FROM book_reservations
+       WHERE library_id = $1 AND book_id = $2 AND status = 'queued'
+       ORDER BY created_at ASC, id ASC LIMIT 1`,
+      [libraryId, bookId],
+    );
+    const available = waiting.rows[0] ? { rows: [] } : await client.query(
       `SELECT id FROM book_copies
        WHERE library_id = $1 AND book_id = $2 AND status = 'available'
        ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED`,
