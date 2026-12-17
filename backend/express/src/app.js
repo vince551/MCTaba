@@ -14,6 +14,7 @@ import { readersRouter } from './routes/readers.js';
 import { circulationRouter } from './routes/circulation.js';
 import { billingRouter, handleMpesaCallback } from './routes/billing.js';
 import { readerPortalRouter } from './routes/reader-portal.js';
+import { workspaceRouter } from './routes/workspace.js';
 import { requireSupabaseUser } from './middleware/require-supabase-user.js';
 
 export const app = express();
@@ -41,6 +42,7 @@ app.use('/auth', authRouter);
 app.use('/libraries', librariesRouter);
 app.use('/api', requireSupabaseUser);
 app.use('/api', readerPortalRouter);
+app.use('/api', workspaceRouter);
 app.use('/api', dashboardRouter);
 app.use('/api', insightsRouter);
 app.use('/api', auditRouter);
