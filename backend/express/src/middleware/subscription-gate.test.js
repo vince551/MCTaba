@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSubscriptionGate } from './subscription-gate.js';
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL ||= 'postgresql://test:test@127.0.0.1:5432/mctaba_test';
+const { createSubscriptionGate } = await import('./subscription-gate.js');
 
 function responseRecorder() {
   return {
