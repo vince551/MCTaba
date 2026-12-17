@@ -313,7 +313,7 @@ circulationRouter.post('/libraries/:libraryId/loans/:loanId/return', async (requ
       `SELECT id FROM book_reservations
        WHERE library_id = $1 AND book_id = $2 AND status = 'queued'
        ORDER BY created_at ASC, id ASC
-       FOR UPDATE SKIP LOCKED LIMIT 1`,
+       LIMIT 1 FOR UPDATE SKIP LOCKED`,
       [request.params.libraryId, loan.book_id],
     );
     if (nextReservation.rows[0]) {
