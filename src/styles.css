@@ -418,3 +418,10 @@ th:last-child, td:last-child { padding-right: 17px; text-align: right; }
 .security-settings{display:grid;gap:0}.security-check{display:flex;align-items:flex-start;gap:11px;padding:15px 0;border-bottom:1px solid #edf0ed}.security-check>svg{flex:0 0 auto;color:#3c8a5c}.security-check div{display:grid;gap:5px}.security-check strong{color:#3b4d40;font-size:11px}.security-check span{color:#849087;font-size:10px;line-height:1.5}
 @media(max-width:900px){.workspace-settings-grid{grid-template-columns:1fr}}
 @media(max-width:650px){.staff-invite-form{grid-template-columns:1fr}.invite-link-card{align-items:stretch;flex-direction:column}.staff-row{flex-wrap:wrap}.staff-row-copy{flex-basis:calc(100% - 45px)}.staff-row select{margin-left:41px}.settings-tabs{width:100%}.settings-tab{flex:1;justify-content:center;padding:9px 6px;font-size:9px}}
+
+
+/* Attendance reporting filters */
+.attendance-report-filters{display:flex;align-items:flex-end;gap:9px;flex-wrap:wrap}
+.attendance-report-filters label{display:grid;gap:5px;color:#748177;font-size:9px;font-weight:750}
+.attendance-report-filters input{min-height:38px;padding:0 9px;border:1px solid #dfe6de;border-radius:9px;background:#fff;color:#35483b;font:inherit;font-size:10px}
+@media(max-width:700px){.attendance-report-filters{width:100%;align-items:stretch}.attendance-report-filters label{flex:1;min-width:120px}.attendance-report-filters .button{width:100%;justify-content:center}}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AuthPortal from './AuthPortal.jsx';
 import ReaderPortal from './ReaderPortal.jsx';
+import AttendanceReports from './AttendanceReports.jsx';
 import WorkspaceSettings from './WorkspaceSettings.jsx';
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookMarked, BookOpen,
@@ -24,6 +25,7 @@ const navGroups = [
   ]},
   { label: 'MANAGE', items: [
     { id: 'Reports', label: 'Reports & insights', icon: FileBarChart },
+    { id: 'AttendanceReports', label: 'Attendance reports', icon: UserCheck },
     { id: 'Notifications', label: 'Notifications', icon: Bell },
     { id: 'Activity', label: 'Activity log', icon: History },
     { id: 'Subscriptions', label: 'Subscription & billing', icon: CreditCard },
@@ -132,6 +134,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
     RenewalRequests: 'Review reader requests to extend their borrowing period.',
     Members: 'Manage your readers and their library activity.',
     Reports: 'Understand how your library is being used.',
+    AttendanceReports: 'Review learner visits, attendance trends and time spent in the library.',
     Notifications: 'Keep up with reminders and important updates.',
     Settings: 'Manage your library profile and workspace preferences.',
     Subscriptions: 'Manage your plan, renewal cycle and subscription status.',
@@ -225,6 +228,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'RenewalRequests' && <RenewalRequests notify={notify} library={library} />}
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
         {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify} library={library}/>}
+        {activePage === 'AttendanceReports' && <AttendanceReports library={library} notify={notify}/>}
         {activePage === 'Notifications' && <Notifications notify={notify} library={library} setActivePage={setActivePage}/>}
         {activePage === 'Activity' && <ActivityLog library={library}/>}
         {activePage === 'Settings' && <WorkspaceSettings notify={notify} library={library} user={user}/>}

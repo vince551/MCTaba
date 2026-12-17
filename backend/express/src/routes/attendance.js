@@ -34,6 +34,90 @@ function canManage(role) {
   return ['owner', 'admin', 'librarian', 'staff'].includes(role);
 }
 
+
+attendanceRouter.get('/libraries/:libraryId/attendance/report', async (request, response, next) => {
+  if (!validLibraryId(request, response)) return;
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  const startDate = request.query.start_date;
+  const endDate = request.query.end_date;
+  const validDate = (value) => typeof value === 'string'
+    && datePattern.test(value)
+    && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+    && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+  if (!validDate(startDate) || !validDate(endDate) || startDate > endDate) {
+    return response.status(400).json({ error: 'Provide a valid start_date and end_date in YYYY-MM-DD format.' });
+  }
+  const days = (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000 + 1;
+  if (days > 366) {
+    return response.status(400).json({ error: 'Attendance reports can cover up to 366 days at a time.' });
+  }
+  try {
+    const membership = await getMembership(request.params.libraryId, request.user.id);
+    if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
+    if (!canManage(membership.role)) return response.status(403).json({ error: 'You do not have permission to view attendance reports.' });
+
+    const params = [request.params.libraryId, startDate, endDate];
+    const [summary, daily, visits] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*)::int AS total_visits,
+                COUNT(DISTINCT reader_id)::int AS unique_learners,
+                COUNT(*) FILTER (WHERE checked_out_at IS NOT NULL)::int AS completed_visits,
+                COUNT(*) FILTER (WHERE checked_out_at IS NULL)::int AS still_inside,
+                COALESCE(ROUND(AVG(EXTRACT(EPOCH FROM (checked_out_at - checked_in_at)) / 60)
+                  FILTER (WHERE checked_out_at IS NOT NULL)), 0)::int AS average_visit_minutes
+         FROM library_visits
+         WHERE library_id = $1
+           AND checked_in_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
+           AND checked_in_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')`,
+        params,
+      ),
+      pool.query(
+        `SELECT (checked_in_at AT TIME ZONE 'Africa/Nairobi')::date::text AS visit_date,
+                COUNT(*)::int AS visits,
+                COUNT(DISTINCT reader_id)::int AS unique_learners,
+                COUNT(*) FILTER (WHERE checked_out_at IS NULL)::int AS still_inside
+         FROM library_visits
+         WHERE library_id = $1
+           AND checked_in_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
+           AND checked_in_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
+         GROUP BY visit_date ORDER BY visit_date`,
+        params,
+      ),
+      pool.query(
+        `SELECT v.id, v.reader_id, r.name AS reader_name, r.type AS reader_type,
+                v.checked_in_at, v.checked_out_at, v.note,
+                ci.full_name AS checked_in_by_name,
+                co.full_name AS checked_out_by_name,
+                CASE WHEN v.checked_out_at IS NULL THEN NULL
+                  ELSE ROUND(EXTRACT(EPOCH FROM (v.checked_out_at - v.checked_in_at)) / 60)::int
+                END AS duration_minutes
+         FROM library_visits v
+         JOIN readers r ON r.id = v.reader_id AND r.library_id = v.library_id
+         LEFT JOIN users ci ON ci.id = v.checked_in_by
+         LEFT JOIN users co ON co.id = v.checked_out_by
+         WHERE v.library_id = $1
+           AND v.checked_in_at >= ($2::date::timestamp AT TIME ZONE 'Africa/Nairobi')
+           AND v.checked_in_at < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi')
+         ORDER BY v.checked_in_at DESC
+         LIMIT 5000`,
+        params,
+      ),
+    ]);
+    return response.status(200).json({
+      data: {
+        start_date: startDate,
+        end_date: endDate,
+        summary: summary.rows[0],
+        daily: daily.rows,
+        visits: visits.rows,
+        truncated: visits.rows.length === 5000,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 attendanceRouter.get('/libraries/:libraryId/attendance', async (request, response, next) => {
   if (!validLibraryId(request, response)) return;
   try {

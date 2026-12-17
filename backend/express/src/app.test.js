@@ -68,6 +68,8 @@ test('learner attendance endpoints require an authenticated Supabase session', a
   const libraryId = '24537883-9e7f-4e42-8e88-0d98e34e1f3b';
   const register = await fetch(`${baseUrl}/api/libraries/${libraryId}/attendance`);
   assert.equal(register.status, 401);
+  const report = await fetch(`${baseUrl}/api/libraries/${libraryId}/attendance/report?start_date=2026-12-01&end_date=2026-12-17`);
+  assert.equal(report.status, 401);
   const checkIn = await fetch(`${baseUrl}/api/libraries/${libraryId}/attendance/check-in`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
   });
