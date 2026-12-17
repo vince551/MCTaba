@@ -71,6 +71,30 @@ async function releaseExpiredHolds(client, libraryId, bookId) {
   }
 }
 
+async function expireLibraryHolds(client, libraryId) {
+  const expired = await client.query(
+    `SELECT id, book_id, held_copy_id FROM book_reservations
+     WHERE library_id = $1 AND status = 'ready'
+       AND hold_expires_at <= CURRENT_TIMESTAMP
+     FOR UPDATE`,
+    [libraryId],
+  );
+  for (const hold of expired.rows) {
+    await client.query(
+      `UPDATE book_reservations SET status = 'expired', held_copy_id = NULL,
+       updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+      [hold.id],
+    );
+    if (!hold.held_copy_id) continue;
+    await client.query(
+      `UPDATE book_copies SET status = 'available', updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND library_id = $2 AND status = 'reserved'`,
+      [hold.held_copy_id, libraryId],
+    );
+    await promoteNext(client, libraryId, hold.book_id, hold.held_copy_id);
+  }
+}
+
 reservationsRouter.get('/reader/portal/catalogue', async (request, response, next) => {
   if (!request.user?.email_verified_at) return response.status(403).json({ error: 'Verify your email address before browsing library catalogues.' });
   const email = String(request.user.email || '').trim().toLowerCase();
@@ -101,8 +125,17 @@ reservationsRouter.get('/reader/portal/catalogue', async (request, response, nex
 reservationsRouter.get('/reader/portal/reservations', async (request, response, next) => {
   if (!request.user?.email_verified_at) return response.status(403).json({ error: 'Verify your email address before accessing reservations.' });
   const email = String(request.user.email || '').trim().toLowerCase();
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query('BEGIN');
+    const libraries = await client.query(
+      `SELECT DISTINCT r.library_id FROM readers r
+       JOIN libraries l ON l.id = r.library_id AND l.status = 'active'
+       WHERE lower(r.email) = $1 AND r.status = 'active'`,
+      [email],
+    );
+    for (const row of libraries.rows) await expireLibraryHolds(client, row.library_id);
+    const result = await client.query(
       `SELECT br.id, br.library_id, br.book_id, br.status, br.message,
               br.hold_expires_at, br.created_at, b.title AS book_title,
               b.author AS book_author, l.name AS library_name
@@ -114,8 +147,10 @@ reservationsRouter.get('/reader/portal/reservations', async (request, response, 
        ORDER BY br.created_at DESC LIMIT 200`,
       [email],
     );
+    await client.query('COMMIT');
     return response.status(200).json({ data: result.rows });
-  } catch (error) { return next(error); }
+  } catch (error) { await client.query('ROLLBACK'); return next(error); }
+  finally { client.release(); }
 });
 
 reservationsRouter.post('/reader/portal/reservations', async (request, response, next) => {
@@ -290,21 +325,28 @@ reservationsRouter.get('/libraries/:libraryId/reservations', async (request, res
     const access = await membership(libraryId, request.user.id);
     if (!access) return response.status(404).json({ error: 'Library workspace not found.' });
     if (!['owner', 'admin', 'librarian', 'staff'].includes(access.role)) return response.status(403).json({ error: 'You cannot manage reservations.' });
-    const result = await pool.query(
-      `SELECT br.id, br.book_id, br.reader_id, br.status, br.message,
-              br.hold_expires_at, br.created_at, b.title AS book_title,
-              r.name AS reader_name, r.email AS reader_email,
-              (SELECT COUNT(*)::int FROM book_reservations queued
-               WHERE queued.library_id = br.library_id AND queued.book_id = br.book_id
-                 AND queued.status = 'queued' AND queued.created_at <= br.created_at) AS queue_position
-       FROM book_reservations br
-       JOIN books b ON b.id = br.book_id AND b.library_id = br.library_id
-       JOIN readers r ON r.id = br.reader_id AND r.library_id = br.library_id
-       WHERE br.library_id = $1
-       ORDER BY CASE br.status WHEN 'ready' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,
-                br.created_at ASC LIMIT 500`,
-      [libraryId],
-    );
-    return response.status(200).json({ data: result.rows });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await expireLibraryHolds(client, libraryId);
+      const result = await client.query(
+        `SELECT br.id, br.book_id, br.reader_id, br.status, br.message,
+                br.hold_expires_at, br.created_at, b.title AS book_title,
+                r.name AS reader_name, r.email AS reader_email,
+                (SELECT COUNT(*)::int FROM book_reservations queued
+                 WHERE queued.library_id = br.library_id AND queued.book_id = br.book_id
+                   AND queued.status = 'queued' AND queued.created_at <= br.created_at) AS queue_position
+         FROM book_reservations br
+         JOIN books b ON b.id = br.book_id AND b.library_id = br.library_id
+         JOIN readers r ON r.id = br.reader_id AND r.library_id = br.library_id
+         WHERE br.library_id = $1
+         ORDER BY CASE br.status WHEN 'ready' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,
+                  br.created_at ASC LIMIT 500`,
+        [libraryId],
+      );
+      await client.query('COMMIT');
+      return response.status(200).json({ data: result.rows });
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
   } catch (error) { return next(error); }
 });
