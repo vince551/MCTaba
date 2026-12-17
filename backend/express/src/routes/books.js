@@ -65,9 +65,6 @@ booksRouter.post('/libraries/:libraryId/books', async (request, response, next) 
     });
   }
 
-  const totalCopies = parsed.data.books.reduce((total, book) => total + book.copies, 0);
-  if (totalCopies > 2000) return response.status(400).json({ error: 'A single import can create up to 2,000 physical copies.' });
-
   const client = await pool.connect();
   try {
     const membership = await getMembership(request.params.libraryId, request.user.id);
@@ -142,6 +139,9 @@ booksRouter.post('/libraries/:libraryId/books/import', async (request, response,
       })),
     });
   }
+
+  const totalCopies = parsed.data.books.reduce((total, book) => total + book.copies, 0);
+  if (totalCopies > 2000) return response.status(400).json({ error: 'A single import can create up to 2,000 physical copies.' });
 
   const client = await pool.connect();
   try {
