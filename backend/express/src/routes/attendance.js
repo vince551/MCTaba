@@ -44,8 +44,8 @@ attendanceRouter.get('/libraries/:libraryId/attendance', async (request, respons
     const result = await pool.query(
       `SELECT v.id, v.reader_id, v.checked_in_at, v.checked_out_at, v.note,
               r.name AS reader_name, r.type AS reader_type,
-              ci.display_name AS checked_in_by_name,
-              co.display_name AS checked_out_by_name
+              ci.full_name AS checked_in_by_name,
+              co.full_name AS checked_out_by_name
        FROM library_visits v
        JOIN readers r ON r.id = v.reader_id AND r.library_id = v.library_id
        LEFT JOIN users ci ON ci.id = v.checked_in_by
