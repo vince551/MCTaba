@@ -26,11 +26,11 @@ export default function WorkspaceSettings({ library, user, notify }) {
     setLoading(true);
     setError('');
     try {
-      const [settingsResult, staffResult] = await Promise.all([
-        apiRequest('/api/libraries/' + library.id + '/settings'),
-        apiRequest('/api/libraries/' + library.id + '/staff'),
-      ]);
+      const settingsResult = await apiRequest('/api/libraries/' + library.id + '/settings');
       const data = settingsResult.settings;
+      const staffResult = ['owner', 'admin'].includes(settingsResult.role)
+        ? await apiRequest('/api/libraries/' + library.id + '/staff')
+        : { members: [], invitations: [] };
       setSettings({ ...data, role: settingsResult.role });
       setProfile({
         name: data.name || '',
