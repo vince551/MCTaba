@@ -220,7 +220,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify} library={library}/>}
         {activePage === 'Notifications' && <Notifications notify={notify} library={library} setActivePage={setActivePage}/>}
         {activePage === 'Activity' && <ActivityLog library={library}/>}
-        {activePage === 'Settings' && <WorkspaceSettings notify={notify} library={library} user={user}/ >}
+        {activePage === 'Settings' && <WorkspaceSettings notify={notify} library={library} user={user}/>}
         {activePage === 'Subscriptions' && <Subscriptions notify={notify} library={library} />}
       </div>
       <footer className="app-footer"><span>© 2026 Mctaba</span><span><span className="footer-status"/> Workspace connected</span><span>Made for the love of libraries <BookOpen size={13}/></span></footer>
