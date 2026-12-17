@@ -617,6 +617,10 @@ function Attendance({ notify, library }) {
 
 function Members({ notify, library, user }) {
   const [members, setMembers] = useState([]);
+  const [readerImportRows, setReaderImportRows] = useState(null);
+  const [readerImportName, setReaderImportName] = useState('');
+  const [readerImporting, setReaderImporting] = useState(false);
+  const readerFileInput = useRef(null);
   const [query, setQuery] = useState('');
   const [showAddMember, setShowAddMember] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -636,6 +640,54 @@ function Members({ notify, library, user }) {
     loadMembers();
     return () => { cancelled = true; };
   }, [library?.id]);
+
+  const parseReaderCsv = (source) => {
+    const rows = []; let row = [], cell = '', quoted = false;
+    for (let i = 0; i < source.length; i += 1) {
+      const char = source[i];
+      if (quoted && char === '"' && source[i + 1] === '"') { cell += '"'; i += 1; }
+      else if (char === '"') quoted = !quoted;
+      else if (char === ',' && !quoted) { row.push(cell.trim()); cell = ''; }
+      else if ((char === '\n' || char === '\r') && !quoted) {
+        if (char === '\r' && source[i + 1] === '\n') i += 1;
+        row.push(cell.trim()); cell = ''; if (row.some((v) => v !== '')) rows.push(row); row = [];
+      } else cell += char;
+    }
+    row.push(cell.trim()); if (row.some((v) => v !== '')) rows.push(row);
+    if (rows.length < 2) throw new Error('The CSV needs a header row and at least one reader.');
+    const headers = rows[0].map((v) => v.toLowerCase().replace(/^\uFEFF/, '').trim());
+    const nameIndex = headers.indexOf('name'), emailIndex = headers.indexOf('email'), typeIndex = headers.indexOf('type');
+    if (nameIndex < 0) throw new Error('CSV headers must include name. Optional: email, type.');
+    if (rows.length - 1 > 250) throw new Error('Import up to 250 readers per file.');
+    return rows.slice(1).map((values, index) => ({
+      name: values[nameIndex] || '', email: emailIndex < 0 ? '' : values[emailIndex] || '',
+      type: (typeIndex < 0 ? 'community' : values[typeIndex] || 'community').toLowerCase(),
+      _row: index + 2,
+    }));
+  };
+  const chooseReaderCsv = async (event) => {
+    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+    try {
+      const rows = parseReaderCsv(await file.text());
+      const invalid = rows.find((item) => item.name.trim().length < 2 || item.name.length > 120 || (item.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email)) || item.type.length < 2 || item.type.length > 32 || !/^[a-z0-9 _-]+$/.test(item.type));
+      if (invalid) throw new Error(`Check row ${invalid._row}: enter a valid name, optional email and member type.`);
+      setReaderImportRows(rows); setReaderImportName(file.name);
+    } catch (error) { notify(error.message || 'Could not read this CSV file.'); }
+  };
+  const runReaderImport = async () => {
+    setReaderImporting(true);
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/readers/import`, {
+        method: 'POST',
+        body: { readers: readerImportRows.map(({ _row, ...reader }) => ({ ...reader, email: reader.email || null })) },
+      });
+      const refreshed = await apiRequest(`/api/libraries/${library.id}/readers`);
+      setMembers((refreshed.data || []).map((member) => ({ ...member, id: String(member.id), type: member.type || 'community' })));
+      setReaderImportRows(null); setReaderImportName('');
+      notify(`${result.data.imported} readers imported; ${result.data.skipped} duplicate emails skipped.`);
+    } catch (error) { notify(error.message || 'Reader import failed.'); }
+    finally { setReaderImporting(false); }
+  };
 
   const filteredMembers = members.filter((member) =>
     [member.name || '', member.email || '', member.type || '', member.id || '']
@@ -670,7 +722,7 @@ function Members({ notify, library, user }) {
   return <>
     <div className="inventory-toolbar">
       <div className="inventory-search"><Search size={17}/><input placeholder="Search members..." value={query} onChange={(e) => setQuery(e.target.value)}/><kbd>/</kbd></div>
-      <button className="button button--secondary" onClick={() => {
+      <button className="button button--secondary" onClick={() => readerFileInput.current?.click()}><Upload size={15}/> Import CSV</button><input ref={readerFileInput} type="file" accept=".csv,text/csv" hidden onChange={chooseReaderCsv}/><button className="button button--secondary" onClick={() => {
         const rows = [['Name', 'Email', 'Type', 'Status'], ...filteredMembers.map((member) => [member.name, member.email || '', member.type, member.status])];
         const csv = rows.map((row) => row.map((value) => `"${String(value || '').replaceAll('"', '""')}"`).join(',')).join('\n');
         const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -689,6 +741,7 @@ function Members({ notify, library, user }) {
       </tbody></table>{filteredMembers.length === 0 && <div className="empty-state"><Users size={28}/><strong>{query ? 'No matching members' : 'No members yet'}</strong><span>{query ? 'Try another name or email.' : 'Register your first reader to start building your member directory.'}</span></div>}</div>
       <div className="table-footer"><span>Showing {filteredMembers.length} {filteredMembers.length === 1 ? 'member' : 'members'}</span><span>Live Mctaba API records</span></div>
     </section>
+    {readerImportRows && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !readerImporting) setReaderImportRows(null); }}><section className="modal-card"><div className="modal-heading"><div><span className="eyebrow">BULK IMPORT</span><h2>Review reader import</h2><p>{readerImportName} · {readerImportRows.length} rows ready</p></div><button className="icon-button" disabled={readerImporting} onClick={() => setReaderImportRows(null)} aria-label="Close reader import preview"><X size={19}/></button></div><div className="table-scroll"><table><thead><tr><th>NAME</th><th>EMAIL</th><th>TYPE</th></tr></thead><tbody>{readerImportRows.slice(0, 6).map((reader) => <tr key={reader._row}><td>{reader.name}</td><td>{reader.email || '—'}</td><td>{reader.type}</td></tr>)}</tbody></table></div>{readerImportRows.length > 6 && <p className="muted-copy">Showing first 6 rows. All {readerImportRows.length} rows will be processed.</p>}<p className="circulation-help">Required column: name. Optional: email, type. Duplicate email addresses already registered in this library will be skipped. Readers without email addresses are allowed.</p><div className="modal-actions"><button className="button button--secondary" disabled={readerImporting} onClick={() => setReaderImportRows(null)}>Cancel</button><button className="button button--primary" disabled={readerImporting} onClick={runReaderImport}><Upload size={15}/>{readerImporting ? 'Importing…' : `Import ${readerImportRows.length} readers`}</button></div></section></div>}
     {showAddMember && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAddMember(false); }}>
       <form className="modal-card" onSubmit={handleAddMember}>
         <div className="modal-heading"><div><span className="eyebrow">MEMBERS</span><h2>Register a reader</h2><p>Add a reader to {library.name}.</p></div><button type="button" className="icon-button" onClick={() => setShowAddMember(false)} aria-label="Close dialog"><X size={19}/></button></div>
