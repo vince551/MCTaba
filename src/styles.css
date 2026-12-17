@@ -391,3 +391,30 @@ th:last-child, td:last-child { padding-right: 17px; text-align: right; }
 .subscription-record{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:20px}.subscription-record>div{display:flex;flex-direction:column;gap:7px;min-width:0}
 @media(max-width:1000px){.subscription-plans{grid-template-columns:1fr}.subscription-plan>p{min-height:0}.subscription-record{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.subscription-hero{grid-template-columns:1fr;padding:19px}.subscription-record{grid-template-columns:1fr;padding:16px}.subscription-popular{position:static;margin-bottom:10px}}
+
+
+/* Live workspace settings and staff access */
+.workspace-settings{display:flex;flex-direction:column;gap:16px}
+.settings-tabs{display:flex;gap:8px;flex-wrap:wrap;padding:5px;border:1px solid #e5ebe5;border-radius:12px;background:#f7faf7;width:fit-content;max-width:100%}
+.settings-tab{display:inline-flex;align-items:center;gap:7px;padding:10px 13px;border:0;border-radius:8px;background:transparent;color:#748177;font:inherit;font-size:11px;font-weight:750;cursor:pointer}
+.settings-tab--active{background:#fff;color:#2f6248;box-shadow:0 2px 8px #26392e12}
+.workspace-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}
+.workspace-settings .settings-panel{min-width:0}
+.workspace-settings .settings-fields small{display:block;color:#929d94;font-size:9px;font-weight:500;line-height:1.5}
+.settings-toggle{display:flex!important;align-items:center;justify-content:space-between;gap:14px;padding:12px;border:1px solid #e7ece7;border-radius:10px;background:#fbfcfb}
+.settings-toggle>span{display:grid;gap:4px}.settings-toggle strong{color:#46564b;font-size:11px}.settings-toggle input{width:18px;height:18px;accent-color:#347a55}
+.staff-invite-form{display:grid;grid-template-columns:minmax(0,1fr) 150px auto;gap:10px;align-items:end;margin:15px 0}
+.staff-invite-form label{display:grid;gap:7px;color:#647267;font-size:10px;font-weight:750}
+.staff-invite-form input,.staff-invite-form select,.staff-row select,.invite-link-card input{width:100%;min-width:0;min-height:39px;padding:0 10px;border:1px solid #dfe6de;border-radius:9px;background:#fff;color:#35483b;font:inherit;font-size:11px}
+.invite-link-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;margin:12px 0;border:1px solid #dce9df;border-radius:11px;background:#f5faf6}
+.invite-link-card>div{display:grid;gap:5px;min-width:0;flex:1}.invite-link-card strong{color:#2f6248;font-size:11px}.invite-link-card span{color:#7c8a80;font-size:9px;line-height:1.5}.invite-link-card input{margin-top:4px}
+.staff-list-heading{display:flex;justify-content:space-between;gap:10px;padding:14px 0 8px;margin-top:10px;border-top:1px solid #edf0ed;color:#46564b;font-size:11px}.staff-list-heading span{color:#8a958d;font-size:10px}
+.staff-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #f0f2f0;min-width:0}
+.staff-avatar{display:grid;place-items:center;flex:0 0 31px;width:31px;height:31px;border-radius:10px;background:#edf5ef;color:#397651;font-size:11px;font-weight:800}
+.staff-row-copy{display:grid;gap:4px;min-width:0;flex:1}.staff-row-copy strong{color:#35483b;font-size:10px;overflow-wrap:anywhere}.staff-row-copy span{color:#8a958d;font-size:9px;overflow-wrap:anywhere}
+.staff-state{color:#7b8a7e;font-size:9px;font-weight:750;white-space:nowrap;text-transform:capitalize}.staff-state--owner{color:#2f7650}
+.staff-row select{width:auto;min-height:31px;padding:0 7px;font-size:9px}
+.staff-remove{color:#b45c55!important}
+.security-settings{display:grid;gap:0}.security-check{display:flex;align-items:flex-start;gap:11px;padding:15px 0;border-bottom:1px solid #edf0ed}.security-check>svg{flex:0 0 auto;color:#3c8a5c}.security-check div{display:grid;gap:5px}.security-check strong{color:#3b4d40;font-size:11px}.security-check span{color:#849087;font-size:10px;line-height:1.5}
+@media(max-width:900px){.workspace-settings-grid{grid-template-columns:1fr}}
+@media(max-width:650px){.staff-invite-form{grid-template-columns:1fr}.invite-link-card{align-items:stretch;flex-direction:column}.staff-row{flex-wrap:wrap}.staff-row-copy{flex-basis:calc(100% - 45px)}.staff-row select{margin-left:41px}.settings-tabs{width:100%}.settings-tab{flex:1;justify-content:center;padding:9px 6px;font-size:9px}}
