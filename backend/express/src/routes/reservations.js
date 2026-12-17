@@ -127,7 +127,7 @@ reservationsRouter.post('/reader/portal/reservations', async (request, response,
     const available = await client.query(
       `SELECT id FROM book_copies
        WHERE library_id = $1 AND book_id = $2 AND status = 'available'
-       ORDER BY created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1`,
+       ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED`,
       [libraryId, bookId],
     );
     const copyId = available.rows[0]?.id || null;
