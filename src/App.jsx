@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AuthPortal from './AuthPortal.jsx';
+import ReaderPortal from './ReaderPortal.jsx';
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookMarked, BookOpen,
   CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Command, Download,
@@ -8,7 +9,7 @@ import {
   CircleAlert, CheckCircle2, Bookmark, Mail, CreditCard, ScanLine, History
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { apiRequest, normalizeBook, normalizeUser } from './api.js';
+import { apiRequest, normalizeBook, normalizeUser, signOut } from './api.js';
 import { supabase } from './supabase.js';
 
 const navGroups = [
@@ -778,11 +779,17 @@ function App() {
     setLibrary(null);
   }, []);
   const handleLibraryReady = useCallback((nextLibrary) => setLibrary(nextLibrary), []);
+  const readerPortalRequested = new URLSearchParams(window.location.search).get('portal') === 'reader';
+  const handleReaderSignOut = useCallback(async () => {
+    try { await signOut(); } finally { setUser(null); setLibrary(null); window.location.assign('/'); }
+  }, []);
   const switchLibrary = useCallback(() => setLibrary(null), []);
 
   if (!authReady) {
     return <div className="auth-shell"><section className="auth-card"><div className="auth-brand"><img className="auth-logo-image" src="/icons/mctaba-logo.jpg" alt="Mctaba logo" /><span>mctaba<span className="auth-period">.</span></span></div><p className="auth-description">Loading your secure library workspace…</p></section></div>;
   }
+
+  if (user && readerPortalRequested) return <ReaderPortal user={user} onSignOut={handleReaderSignOut} />;
 
   if (!user || !library) {
     return <AuthPortal user={user} onAuthReady={handleAuthReady} onLibraryReady={handleLibraryReady} />;
