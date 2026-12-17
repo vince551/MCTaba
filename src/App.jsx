@@ -19,6 +19,7 @@ const navGroups = [
     { id: 'Overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'Inventory', label: 'Book inventory', icon: BookOpen },
     { id: 'Circulation', label: 'Circulation', icon: ArrowLeftRight },
+    { id: 'Reservations', label: 'Reservations & holds', icon: Bookmark },
     { id: 'Attendance', label: 'Learner attendance', icon: UserCheck },
     { id: 'RenewalRequests', label: 'Renewal requests', icon: CalendarDays },
     { id: 'Members', label: 'Members', icon: Users },
@@ -224,6 +225,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Overview' && <Overview books={books} dashboard={dashboard} loading={dashboardLoading} setActivePage={setActivePage} notify={notify} range={range} setRange={setRange}/>}
         {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify} library={library} onImported={async () => { const refreshed = await apiRequest(`/api/libraries/${library.id}/books`); setBooks((refreshed.data || []).map(normalizeBook)); }} />}
         {activePage === 'Circulation' && <Circulation notify={notify} library={library} user={user} />}
+        {activePage === 'Reservations' && <Reservations notify={notify} library={library} />}
         {activePage === 'Attendance' && <Attendance notify={notify} library={library} />}
         {activePage === 'RenewalRequests' && <RenewalRequests notify={notify} library={library} />}
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
@@ -507,6 +509,57 @@ function Circulation({ notify, library, user }) {
   </>;
 }
 
+
+function Reservations({ notify, library }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState('');
+  const load = async () => {
+    if (!library?.id) return;
+    const result = await apiRequest(`/api/libraries/${library.id}/reservations`);
+    setItems(result.data || []);
+  };
+  useEffect(() => {
+    let cancelled = false;
+    async function run() {
+      setLoading(true);
+      try {
+        const result = await apiRequest(`/api/libraries/${library.id}/reservations`);
+        if (!cancelled) setItems(result.data || []);
+      } catch (error) {
+        if (!cancelled) notify(error.message || 'Could not load reservations.');
+      } finally { if (!cancelled) setLoading(false); }
+    }
+    if (library?.id) run();
+    return () => { cancelled = true; };
+  }, [library?.id]);
+  const cancel = async (id) => {
+    setSavingId(id);
+    try {
+      await apiRequest(`/api/libraries/${library.id}/reservations/${id}/cancel`, { method: 'POST' });
+      await load();
+      notify('Reservation cancelled. Any held copy was released to the next reader in the queue.');
+    } catch (error) { notify(error.message || 'Could not cancel this reservation.'); }
+    finally { setSavingId(''); }
+  };
+  const active = items.filter((item) => ['queued', 'ready'].includes(item.status));
+  const ready = active.filter((item) => item.status === 'ready').length;
+  const queued = active.filter((item) => item.status === 'queued').length;
+  return <>
+    <div className="stats-grid stats-grid--three">
+      <article className="stat-card"><div className="stat-top"><span>Active reservations</span><div className="stat-icon stat-icon--green"><Bookmark size={18}/></div></div><div className="stat-value">{active.length}</div><div className="stat-bottom"><span className="stat-detail">Open reader requests</span></div></article>
+      <article className="stat-card"><div className="stat-top"><span>Ready for collection</span><div className="stat-icon stat-icon--orange"><CheckCircle2 size={18}/></div></div><div className="stat-value">{ready}</div><div className="stat-bottom"><span className="stat-detail">Copies held for readers</span></div></article>
+      <article className="stat-card"><div className="stat-top"><span>Waiting in queue</span><div className="stat-icon stat-icon--purple"><Clock3 size={18}/></div></div><div className="stat-value">{queued}</div><div className="stat-bottom"><span className="stat-detail">Awaiting returned copies</span></div></article>
+    </div>
+    <section className="panel table-panel">
+      <div className="panel-heading"><div><h3>Reservation queue <span className="subtle-count">{active.length}</span></h3><p>Holds are allocated in request order. Ready holds expire after 72 hours.</p></div><button className="button button--secondary" onClick={() => load()} disabled={loading}><ArrowLeftRight size={15}/> Refresh</button></div>
+      <div className="table-scroll"><table><thead><tr><th>BOOK</th><th>READER</th><th>QUEUE / HOLD</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
+        {active.map((item) => <tr key={item.id}><td><div className="loan-cell"><div className="member-avatar member-avatar--sage"><BookOpen size={16}/></div><div><strong>{item.book_title}</strong><span>{item.message || 'No additional note'}</span></div></div></td><td><div><strong>{item.reader_name}</strong><span className="muted-copy">{item.reader_email || 'No email on file'}</span></div></td><td>{item.status === 'ready' ? <span>{item.hold_expires_at ? 'Until ' + new Date(item.hold_expires_at).toLocaleString() : 'Ready'}</span> : <span>Queue #{item.queue_position || '—'}</span>}</td><td><Badge tone={item.status === 'ready' ? 'success' : 'warning'}>{item.status === 'ready' ? 'Ready for collection' : 'Waiting'}</Badge></td><td><button className="text-link" disabled={savingId === item.id} onClick={() => cancel(item.id)}>{savingId === item.id ? 'Processing…' : 'Cancel hold'}</button></td></tr>)}
+      </tbody></table>{!loading && active.length === 0 && <div className="empty-state"><Bookmark size={28}/><strong>No active reservations</strong><span>Reader requests and holds will appear here when submitted through the reader portal.</span></div>}{loading && <div className="empty-state">Loading reservation queue…</div>}</div>
+      <div className="table-footer"><span>{ready} ready · {queued} queued</span><span>Tenant-scoped reservation records</span></div>
+    </section>
+  </>;
+}
 
 function Attendance({ notify, library }) {
   const [readers, setReaders] = useState([]);
