@@ -17,6 +17,7 @@ const navGroups = [
     { id: 'Overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'Inventory', label: 'Book inventory', icon: BookOpen },
     { id: 'Circulation', label: 'Circulation', icon: ArrowLeftRight },
+    { id: 'RenewalRequests', label: 'Renewal requests', icon: CalendarDays },
     { id: 'Members', label: 'Members', icon: Users },
   ]},
   { label: 'MANAGE', items: [
@@ -125,6 +126,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
     Overview: 'Here’s what’s happening in your library today.',
     Inventory: 'Keep your collection organized and easy to find.',
     Circulation: 'Track checkouts, returns and upcoming due dates.',
+    RenewalRequests: 'Review reader requests to extend their borrowing period.',
     Members: 'Manage your readers and their library activity.',
     Reports: 'Understand how your library is being used.',
     Notifications: 'Keep up with reminders and important updates.',
@@ -212,6 +214,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Overview' && <Overview books={books} dashboard={dashboard} loading={dashboardLoading} setActivePage={setActivePage} notify={notify} range={range} setRange={setRange}/>}
         {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify}/>}
         {activePage === 'Circulation' && <Circulation notify={notify} library={library} user={user} />}
+        {activePage === 'RenewalRequests' && <RenewalRequests notify={notify} library={library} />}
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
         {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify} library={library}/>}
         {activePage === 'Notifications' && <Notifications notify={notify} library={library} setActivePage={setActivePage}/>}
@@ -686,6 +689,47 @@ function Notifications({ notify, library, setActivePage }) {
       </div>;
     })}
     {!loading && !items.length && <div className="empty-state"><CheckCircle2 size={26}/><strong>You're all caught up</strong><span>No due-today or overdue reminders for this library.</span></div>}
+  </section>;
+}
+
+
+function RenewalRequests({ notify, library }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/renewal-requests`);
+      setItems(result.data || []);
+      setError('');
+    } catch (err) { setError(err.message || 'Could not load renewal requests.'); }
+    finally { setLoading(false); }
+  }, [library.id]);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const decide = async (item, decision) => {
+    setBusy(item.id); setError('');
+    try {
+      await apiRequest(`/api/libraries/${library.id}/renewal-requests/${item.id}/decision`, {
+        method: 'POST', body: { decision },
+      });
+      notify(decision === 'approved' ? 'Renewal approved. The due date was extended by 14 days.' : 'Renewal request declined.');
+      await refresh();
+    } catch (err) { setError(err.message || 'Could not update this request.'); }
+    finally { setBusy(''); }
+  };
+
+  return <section className="panel table-panel">
+    <div className="panel-heading"><div><h3>Reader renewal requests <span className="subtle-count">{items.filter(item => item.status === 'pending').length} pending</span></h3><p>Requests submitted from the reader self-service portal.</p></div><button className="button button--secondary" onClick={refresh} disabled={loading}>Refresh</button></div>
+    {error && <div className="auth-error" role="alert">{error}</div>}
+    {loading ? <div className="empty-state">Loading renewal requests…</div> : items.length === 0 ? <div className="empty-state"><CalendarDays size={27}/><strong>No renewal requests</strong><span>Reader requests will appear here when submitted.</span></div> :
+      <div className="table-scroll"><table><thead><tr><th>READER & BOOK</th><th>CURRENT DUE DATE</th><th>REQUESTED</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
+        {items.map(item => <tr key={item.id}><td><div className="loan-cell"><div className="member-avatar member-avatar--sage">{(item.reader_name || 'R').split(/\\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase()}</div><div><strong>{item.book_title}</strong><span>{item.reader_name} · {item.reader_email || 'No email'}</span>{item.message && <span>{item.message}</span>}</div></div></td><td>{new Date(item.due_at).toLocaleDateString()}</td><td>{new Date(item.created_at).toLocaleDateString()}</td><td><Badge tone={item.status === 'approved' ? 'success' : item.status === 'declined' ? 'danger' : 'warning'}>{item.status}</Badge></td><td>{item.status === 'pending' ? <div className="table-actions"><button className="text-link" disabled={Boolean(busy)} onClick={() => decide(item, 'approved')}>{busy === item.id ? 'Saving…' : 'Approve'}</button><button className="text-link" disabled={Boolean(busy)} onClick={() => decide(item, 'declined')}>Decline</button></div> : <span className="muted-copy">{item.decision_note || 'Reviewed'}</span>}</td></tr>)}
+      </tbody></table></div>}
   </section>;
 }
 
