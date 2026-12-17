@@ -159,10 +159,14 @@ workspaceRouter.post('/staff/invitations/accept', async (request, response, next
       await client.query('ROLLBACK');
       return response.status(404).json({ error: 'This library workspace is not available.' });
     }
-    await client.query(
-      'INSERT INTO memberships (library_id, user_id, role, status) VALUES ($1, $2, $3, $4) ON CONFLICT (library_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = EXCLUDED.status, updated_at = CURRENT_TIMESTAMP WHERE memberships.status IN (\'removed\', \'invited\')',
+    const membershipResult = await client.query(
+      'INSERT INTO memberships (library_id, user_id, role, status) VALUES ($1, $2, $3, $4) ON CONFLICT (library_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = EXCLUDED.status, updated_at = CURRENT_TIMESTAMP WHERE memberships.status IN (\'removed\', \'invited\', \'suspended\') RETURNING id',
       [invitation.library_id, request.user.id, invitation.role, 'active'],
     );
+    if (!membershipResult.rowCount) {
+      await client.query('ROLLBACK');
+      return response.status(409).json({ error: 'This account already has an active or protected membership in this library.' });
+    }
     await client.query('UPDATE staff_invitations SET accepted_at = CURRENT_TIMESTAMP WHERE id = $1', [invitation.id]);
     await client.query(
       'INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id) VALUES ($1, $2, $3, $4, $5)',
