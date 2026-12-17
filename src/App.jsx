@@ -290,6 +290,7 @@ function Circulation({ notify, library, user }) {
   const [showCheckout, setShowCheckout] = useState(false);
   const [selectedCopy, setSelectedCopy] = useState('');
   const [selectedReader, setSelectedReader] = useState('');
+  const [loanPeriodDays, setLoanPeriodDays] = useState(14);
   const [dueAt, setDueAt] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 16));
   const [saving, setSaving] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -299,13 +300,17 @@ function Circulation({ notify, library, user }) {
     async function loadCirculation() {
       if (!library?.id) return;
       try {
-        const [bookResult, readerResult, copyResult, loanResult] = await Promise.all([
+        const [bookResult, readerResult, copyResult, loanResult, settingsResult] = await Promise.all([
           apiRequest(`/api/libraries/${library.id}/books`),
           apiRequest(`/api/libraries/${library.id}/readers`),
           apiRequest(`/api/libraries/${library.id}/copies`),
           apiRequest(`/api/libraries/${library.id}/loans`),
+          apiRequest(`/api/libraries/${library.id}/settings`),
         ]);
         if (cancelled) return;
+        const configuredDays = Number(settingsResult.settings?.loan_period_days || 14);
+        setLoanPeriodDays(configuredDays);
+        setDueAt(new Date(Date.now() + configuredDays * 86400000).toISOString().slice(0, 16));
         setBooks((bookResult.data || []).map(normalizeBook));
         setReaders((readerResult.data || []).map((reader) => ({
           ...reader, id: String(reader.id), type: reader.type || 'community',
@@ -391,7 +396,7 @@ function Circulation({ notify, library, user }) {
     const loan = loans.find((item) => String(item.id) === String(loanId));
     const currentDue = loan?.dueAt?.toDate ? loan.dueAt.toDate() : null;
     const base = currentDue && currentDue > new Date() ? currentDue : new Date();
-    const nextDue = new Date(base.getTime() + 14 * 86400000);
+    const nextDue = new Date(base.getTime() + loanPeriodDays * 86400000);
     setSaving(true);
     try {
       const result = await apiRequest(`/api/libraries/${library.id}/loans/${loanId}/renew`, {
@@ -400,7 +405,7 @@ function Circulation({ notify, library, user }) {
       setLoans((current) => current.map((item) => String(item.id) === String(loanId)
         ? { ...item, due_at: result.data.due_at, dueAt: { toDate: () => new Date(result.data.due_at) } }
         : item));
-      notify('Loan renewed for 14 more days. The change was recorded in the audit log.');
+      notify('Loan renewed for ' + loanPeriodDays + ' more days. The change was recorded in the audit log.');
     } catch (error) {
       notify(error.message || 'Could not renew this loan.');
     } finally {
