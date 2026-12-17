@@ -745,6 +745,7 @@ function RenewalRequests({ notify, library }) {
 
 function Subscriptions({ notify, library }) {
   const [subscription, setSubscription] = useState(null);
+  const [payments, setPayments] = useState([]);
   const [cycle, setCycle] = useState('monthly');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [loading, setLoading] = useState(false);
@@ -755,6 +756,7 @@ function Subscriptions({ notify, library }) {
     try {
       const result = await apiRequest(`/api/libraries/${library.id}/billing`);
       setSubscription(result.subscription);
+      setPayments(result.payments || []);
       setError('');
     } catch (err) { setError(err.message || 'Could not load subscription status.'); }
   }, [library.id]);
@@ -792,6 +794,7 @@ function Subscriptions({ notify, library }) {
     <section className="subscription-hero"><div className="subscription-hero-copy"><span className="eyebrow">MCTABA BILLING</span><h2>Your library. Your plan.</h2><p>Manage {library.name}'s subscription and pay securely using Safaricom M-Pesa.</p></div>
       <div className="subscription-status-card"><div className="subscription-status-top"><CreditCard size={18}/><span>Current subscription</span></div><strong>{subscription?.status ? subscription.status.replaceAll('_', ' ') : 'Loading status…'}</strong><Badge tone={active ? 'success' : 'warning'}>{active ? 'In good standing' : subscription?.paymentStatus || 'Checking'}</Badge><div className="subscription-status-meta"><span>Next renewal / expiry</span><strong>{subscription?.currentPeriodEnd || subscription?.trialEndsAt ? new Date(subscription.currentPeriodEnd || subscription.trialEndsAt).toLocaleDateString() : 'Not scheduled'}</strong></div><button className="button button--secondary" onClick={refresh} disabled={loading}>Refresh status</button></div>
     </section>
+    {payments.length > 0 && <section className="panel table-panel subscription-history"><div className="panel-heading"><div><h3>Payment history</h3><p>Your latest M-Pesa subscription transactions.</p></div></div><div className="table-scroll"><table><thead><tr><th>DATE</th><th>PLAN</th><th>AMOUNT</th><th>STATUS</th><th>RECEIPT</th></tr></thead><tbody>{payments.map(payment => <tr key={payment.reference}><td>{new Date(payment.createdAt).toLocaleDateString()}</td><td>{payment.billingCycle}</td><td>{payment.currency} {Number(payment.amount).toLocaleString()}</td><td><Badge tone={payment.status === 'paid' ? 'success' : payment.status === 'failed' ? 'danger' : 'warning'}>{payment.status}</Badge></td><td>{payment.receipt || '—'}</td></tr>)}</tbody></table></div></section>}
     <div className="subscription-notice"><ShieldCheck size={18}/><div><strong>Payments verified by Daraja</strong><span>Mctaba activates a paid plan only after Safaricom confirms the M-Pesa transaction. Never share your M-Pesa PIN.</span></div></div>
     {error && <div className="auth-error" role="alert">{error}</div>}
     <SectionHeading eyebrow="BILLING CYCLE" title="Choose your plan" subtitle="Prices are in Kenyan shillings (KES)." />

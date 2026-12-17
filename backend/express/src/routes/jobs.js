@@ -18,6 +18,9 @@ jobsRouter.post('/due-reminders', async (request, response, next) => {
   }
 
   try {
+    const expired = await pool.query(
+      "UPDATE subscriptions SET status = 'expired', updated_at = now() WHERE status IN ('active', 'trialing') AND COALESCE(current_period_end, trial_ends_at) <= now() RETURNING library_id",
+    );
     const result = await pool.query(
       `INSERT INTO notifications
          (library_id, recipient_user_id, loan_id, notification_type, title, message, scheduled_for)
@@ -49,6 +52,7 @@ jobsRouter.post('/due-reminders', async (request, response, next) => {
     return response.status(200).json({
       status: 'ok',
       generated: result.rowCount,
+      subscriptions_expired: expired.rowCount,
       executed_at: new Date().toISOString(),
     });
   } catch (error) {
