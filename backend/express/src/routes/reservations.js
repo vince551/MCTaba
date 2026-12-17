@@ -21,6 +21,21 @@ async function membership(libraryId, userId) {
   return result.rows[0] || null;
 }
 
+async function notifyLibraryStaff(client, libraryId, reservationId, type, title, message) {
+  await client.query(
+    `INSERT INTO notifications
+       (library_id, recipient_user_id, reservation_id, notification_type, title, message, scheduled_for)
+     SELECT $1, m.user_id, $2, $3, $4, $5,
+            (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Nairobi')::date
+     FROM memberships m
+     WHERE m.library_id = $1 AND m.status = 'active'
+       AND m.role IN ('owner', 'admin', 'librarian', 'staff')
+     ON CONFLICT (library_id, recipient_user_id, reservation_id, notification_type, scheduled_for)
+       WHERE reservation_id IS NOT NULL DO NOTHING`,
+    [libraryId, reservationId, type, title, message],
+  );
+}
+
 async function promoteNext(client, libraryId, bookId, copyId) {
   const next = await client.query(
     `SELECT id FROM book_reservations
@@ -44,7 +59,12 @@ async function promoteNext(client, libraryId, bookId, copyId) {
      WHERE id = $1 AND library_id = $2`,
     [copyId, libraryId],
   );
-  return updated.rows[0] || null;
+  const promoted = updated.rows[0] || null;
+  if (promoted) {
+    await notifyLibraryStaff(client, libraryId, promoted.id, 'reservation_ready',
+      'Reserved book ready for collection', 'A returned copy has been assigned to the next reader in the reservation queue.');
+  }
+  return promoted;
 }
 
 async function releaseExpiredHolds(client, libraryId, bookId) {
@@ -56,6 +76,8 @@ async function releaseExpiredHolds(client, libraryId, bookId) {
     [libraryId, bookId],
   );
   for (const hold of expired.rows) {
+    await notifyLibraryStaff(client, libraryId, hold.id, 'reservation_expired',
+      'Reservation hold expired', 'A collection window ended. The copy has been released to the next reader in the queue.');
     await client.query(
       `UPDATE book_reservations SET status = 'expired', held_copy_id = NULL,
        updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
@@ -213,6 +235,14 @@ reservationsRouter.post('/reader/portal/reservations', async (request, response,
          WHERE id = $1 AND library_id = $2`,
         [copyId, libraryId],
       );
+    }
+    await notifyLibraryStaff(client, libraryId, inserted.rows[0].id, 'reservation_requested',
+      'New book reservation', inserted.rows[0].status === 'ready'
+        ? 'A reader reserved a title and a copy is ready for collection.'
+        : 'A reader requested a title and is waiting in the reservation queue.');
+    if (inserted.rows[0].status === 'ready') {
+      await notifyLibraryStaff(client, libraryId, inserted.rows[0].id, 'reservation_ready',
+        'Reserved book ready for collection', 'A copy is being held for a reader for 72 hours.');
     }
     await client.query(
       `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id, metadata)
