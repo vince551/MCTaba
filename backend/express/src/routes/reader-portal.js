@@ -96,6 +96,11 @@ readerPortalRouter.post('/reader/portal/renewal-requests', async (request, respo
       return response.status(404).json({ error: 'Active loan not found for this verified reader account.' });
     }
     const owned = ownedLoan.rows[0];
+    const policy = await client.query('SELECT allow_renewals FROM libraries WHERE id = $1', [owned.library_id]);
+    if (policy.rows[0]?.allow_renewals === false) {
+      await client.query('ROLLBACK');
+      return response.status(403).json({ error: 'This library is not accepting renewal requests.' });
+    }
     const inserted = await client.query(
       `INSERT INTO renewal_requests
         (library_id, reader_id, loan_id, requested_by_user_id, message)
