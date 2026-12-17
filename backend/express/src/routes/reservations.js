@@ -71,6 +71,33 @@ async function releaseExpiredHolds(client, libraryId, bookId) {
   }
 }
 
+reservationsRouter.get('/reader/portal/catalogue', async (request, response, next) => {
+  if (!request.user?.email_verified_at) return response.status(403).json({ error: 'Verify your email address before browsing library catalogues.' });
+  const email = String(request.user.email || '').trim().toLowerCase();
+  try {
+    const result = await pool.query(
+      `SELECT r.id AS reader_id, r.library_id, l.name AS library_name,
+              b.id AS book_id, b.title, b.author, b.category, b.isbn,
+              COUNT(c.id)::int AS total_copies,
+              COUNT(c.id) FILTER (WHERE c.status = 'available')::int AS available_copies,
+              EXISTS (
+                SELECT 1 FROM book_reservations br
+                WHERE br.library_id = r.library_id AND br.reader_id = r.id
+                  AND br.book_id = b.id AND br.status IN ('queued', 'ready')
+              ) AS has_active_reservation
+       FROM readers r
+       JOIN libraries l ON l.id = r.library_id AND l.status = 'active'
+       JOIN books b ON b.library_id = r.library_id AND b.status = 'active'
+       LEFT JOIN book_copies c ON c.book_id = b.id AND c.library_id = b.library_id
+       WHERE lower(r.email) = $1 AND r.status = 'active'
+       GROUP BY r.id, r.library_id, l.name, b.id
+       ORDER BY l.name, b.title LIMIT 500`,
+      [email],
+    );
+    return response.status(200).json({ data: result.rows });
+  } catch (error) { return next(error); }
+});
+
 reservationsRouter.get('/reader/portal/reservations', async (request, response, next) => {
   if (!request.user?.email_verified_at) return response.status(403).json({ error: 'Verify your email address before accessing reservations.' });
   const email = String(request.user.email || '').trim().toLowerCase();
