@@ -49,14 +49,18 @@ async function promoteNext(client, libraryId, bookId, copyId) {
 
 async function releaseExpiredHolds(client, libraryId, bookId) {
   const expired = await client.query(
-    `UPDATE book_reservations
-     SET status = 'expired', held_copy_id = NULL, updated_at = CURRENT_TIMESTAMP
+    `SELECT id, held_copy_id FROM book_reservations
      WHERE library_id = $1 AND book_id = $2 AND status = 'ready'
        AND hold_expires_at <= CURRENT_TIMESTAMP
-     RETURNING id, held_copy_id`,
+     FOR UPDATE`,
     [libraryId, bookId],
   );
   for (const hold of expired.rows) {
+    await client.query(
+      `UPDATE book_reservations SET status = 'expired', held_copy_id = NULL,
+       updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+      [hold.id],
+    );
     if (!hold.held_copy_id) continue;
     await client.query(
       `UPDATE book_copies SET status = 'available', updated_at = CURRENT_TIMESTAMP
