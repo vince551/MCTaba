@@ -958,20 +958,21 @@ function Notifications({ notify, library, setActivePage }) {
   };
 
   return <section className="panel notification-list-panel">
-    <div className="panel-heading"><div><h3>Library reminders</h3><p>{unread} unread · reminders are generated from live active loans</p></div><button className="text-link" onClick={markAllRead} disabled={!unread || loading}>Mark all as read <Check size={14}/></button></div>
+    <div className="panel-heading"><div><h3>Library notifications</h3><p>{unread} unread · loan reminders and reservation activity</p></div><button className="text-link" onClick={markAllRead} disabled={!unread || loading}>Mark all as read <Check size={14}/></button></div>
     {error && <div className="auth-error" role="alert">{error}</div>}
     {loading && <div className="empty-state"><Clock3 size={24}/><strong>Checking your library records…</strong><span>Loading reminders from Mctaba.</span></div>}
     {!loading && items.map((item) => {
       const overdue = item.notification_type === 'overdue';
-      const Icon = overdue ? CircleAlert : Clock3;
+      const reservation = String(item.notification_type || '').startsWith('reservation_');
+      const Icon = overdue ? CircleAlert : reservation ? Bookmark : Clock3;
       return <div className="notification-row" key={item.id}>
         <div className={`attention-symbol attention-symbol--${overdue ? 'red' : 'orange'}`}><Icon size={17}/></div>
         <div className="notification-content"><strong>{item.title}</strong><p>{item.message}</p><span>{new Date(item.created_at).toLocaleString()}</span></div>
         {!item.read_at && <span className="unread-dot"/>}
-        <button className="text-link" onClick={() => setActivePage('Circulation')}>Review loan <ArrowRight size={13}/></button>
+        <button className="text-link" onClick={() => setActivePage(reservation ? 'Reservations' : 'Circulation')}>{reservation ? 'Review hold' : 'Review loan'} <ArrowRight size={13}/></button>
       </div>;
     })}
-    {!loading && !items.length && <div className="empty-state"><CheckCircle2 size={26}/><strong>You're all caught up</strong><span>No due-today or overdue reminders for this library.</span></div>}
+    {!loading && !items.length && <div className="empty-state"><CheckCircle2 size={26}/><strong>You're all caught up</strong><span>No new loan reminders or reservation updates for this library.</span></div>}
   </section>;
 }
 
