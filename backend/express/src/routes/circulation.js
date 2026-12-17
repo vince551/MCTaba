@@ -120,7 +120,7 @@ circulationRouter.post('/libraries/:libraryId/loans/checkout', async (request, r
        JOIN books b ON b.id = c.book_id AND b.library_id = c.library_id
        JOIN readers r ON r.id = $3 AND r.library_id = c.library_id
        WHERE c.library_id = $1 AND c.id = $2
-         AND c.status = 'available' AND b.status = 'active' AND r.status = 'active'
+         AND (c.status = 'available' OR (c.status = 'reserved' AND EXISTS (SELECT 1 FROM book_reservations br WHERE br.library_id = c.library_id AND br.book_id = b.id AND br.held_copy_id = c.id AND br.reader_id = r.id AND br.status = 'ready' AND br.hold_expires_at > CURRENT_TIMESTAMP))) AND b.status = 'active' AND r.status = 'active'
        FOR UPDATE OF c`,
       [request.params.libraryId, copy_id, reader_id],
     );
@@ -153,6 +153,12 @@ circulationRouter.post('/libraries/:libraryId/loans/checkout', async (request, r
       `UPDATE book_copies SET status = 'borrowed', updated_at = CURRENT_TIMESTAMP
        WHERE id = $1 AND library_id = $2`,
       [copy_id, request.params.libraryId],
+    );
+    await client.query(
+      `UPDATE book_reservations SET status = 'fulfilled', fulfilled_at = CURRENT_TIMESTAMP,
+       updated_at = CURRENT_TIMESTAMP
+       WHERE library_id = $1 AND held_copy_id = $2 AND reader_id = $3 AND status = 'ready'`,
+      [request.params.libraryId, copy_id, reader_id],
     );
     await client.query(
       `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id, metadata)
@@ -302,6 +308,26 @@ circulationRouter.post('/libraries/:libraryId/loans/:loanId/return', async (requ
        WHERE id = $1 AND library_id = $2`,
       [loan.copy_id, request.params.libraryId],
     );
+    const nextReservation = await client.query(
+      `SELECT id FROM book_reservations
+       WHERE library_id = $1 AND book_id = $2 AND status = 'queued'
+       ORDER BY created_at ASC, id ASC
+       FOR UPDATE SKIP LOCKED LIMIT 1`,
+      [request.params.libraryId, loan.book_id],
+    );
+    if (nextReservation.rows[0]) {
+      await client.query(
+        `UPDATE book_reservations SET status = 'ready', held_copy_id = $1,
+         hold_expires_at = CURRENT_TIMESTAMP + INTERVAL '72 hours',
+         updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [loan.copy_id, nextReservation.rows[0].id],
+      );
+      await client.query(
+        `UPDATE book_copies SET status = 'reserved', updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1 AND library_id = $2`,
+        [loan.copy_id, request.params.libraryId],
+      );
+    }
     await client.query(
       `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id)
        VALUES ($1, $2, 'loan.returned', 'loan', $3)`,
