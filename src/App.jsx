@@ -354,6 +354,7 @@ function Circulation({ notify, library, user }) {
   const [dueAt, setDueAt] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 16));
   const [saving, setSaving] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showOverdueOnly, setShowOverdueOnly] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -398,6 +399,24 @@ function Circulation({ notify, library, user }) {
   const readerById = new Map(readers.map((reader) => [reader.id, reader]));
   const dueToday = activeLoans.filter((loan) => loan.dueAt?.toDate && loan.dueAt.toDate().toDateString() === new Date().toDateString()).length;
   const overdue = activeLoans.filter((loan) => loan.dueAt?.toDate && loan.dueAt.toDate().getTime() < Date.now()).length;
+  const overdueLoans = activeLoans.filter((loan) => loan.dueAt?.toDate && loan.dueAt.toDate().getTime() < Date.now());
+  const visibleLoans = showHistory ? loans : (showOverdueOnly ? overdueLoans : activeLoans);
+  const exportOverdueLoans = () => {
+    const rows = [['Book', 'Author', 'Reader', 'Reader email', 'Due date', 'Days overdue'], ...overdueLoans.map((loan) => {
+      const due = loan.dueAt?.toDate ? loan.dueAt.toDate() : null;
+      const reader = readerById.get(loan.readerId) || loan.reader || {};
+      const book = bookById.get(loan.bookId) || loan.book || {};
+      return [book.title || '', book.author || '', reader.name || '', reader.email || '', due ? due.toISOString() : '', due ? Math.max(1, Math.ceil((Date.now() - due.getTime()) / 86400000)) : ''];
+    })];
+    const csv = rows.map((row) => row.map((value) => '"' + String(value ?? '').replaceAll('"', '""') + '"').join(',')).join(String.fromCharCode(10));
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'mctaba-overdue-loans.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    notify('Overdue loan report downloaded.');
+  };
 
   const checkout = async (event) => {
     event.preventDefault();
@@ -491,17 +510,17 @@ function Circulation({ notify, library, user }) {
       <div className="modal-actions"><button className="button button--secondary" type="button" onClick={() => setShowCheckout(false)}>Cancel</button><button className="button button--primary" type="submit" disabled={saving || !availableCopies.length || !readers.some((reader) => reader.status === 'active')}><ScanLine size={16}/>{saving ? 'Processing…' : 'Confirm checkout'}</button></div>
     </form>}
     <section className="panel table-panel">
-      <div className="panel-heading"><div><h3>{showHistory ? 'Loan history' : 'Current loans'} <span className="subtle-count">{showHistory ? loans.length : activeLoans.length}</span></h3><p>Live circulation records for {library.name}</p></div><div className="panel-actions"><button className="button button--secondary" onClick={() => setShowHistory((value) => !value)}>{showHistory ? 'Current loans' : 'View history'}</button><button className="button button--primary" onClick={() => setShowCheckout((open) => !open)}><ScanLine size={16}/> New checkout</button></div></div>
+      <div className="panel-heading"><div><h3>{showHistory ? 'Loan history' : showOverdueOnly ? 'Overdue loans' : 'Current loans'} <span className="subtle-count">{visibleLoans.length}</span></h3><p>{showOverdueOnly ? 'Follow up on books that have passed their due date.' : 'Live circulation records for ' + library.name}</p></div><div className="panel-actions">{!showHistory && <><button className="button button--secondary" onClick={() => setShowOverdueOnly((value) => !value)}>{showOverdueOnly ? 'All active loans' : 'Overdue (' + overdue + ')'}</button><button className="button button--secondary" onClick={exportOverdueLoans} disabled={!overdueLoans.length}><Download size={15}/> Export overdue</button></>}<button className="button button--secondary" onClick={() => { setShowHistory((value) => !value); setShowOverdueOnly(false); }}>{showHistory ? 'Current loans' : 'View history'}</button><button className="button button--primary" onClick={() => setShowCheckout((open) => !open)}><ScanLine size={16}/> New checkout</button></div></div>
       <div className="table-scroll"><table><thead><tr><th>BOOK & MEMBER</th><th>DUE DATE</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
-        {(showHistory ? loans : activeLoans).map((loan, index) => {
+        {visibleLoans.map((loan, index) => {
           const book = bookById.get(loan.bookId);
           const reader = readerById.get(loan.readerId);
           const due = loan.dueAt?.toDate ? loan.dueAt.toDate() : null;
           const isOverdue = due && due.getTime() < Date.now();
           const isDueToday = due && due.toDateString() === new Date().toDateString();
-          return <tr key={loan.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{(reader?.name || 'R').split(/\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div><strong>{book?.title || 'Book title unavailable'}</strong><span>{reader?.name || 'Reader unavailable'}</span></div></div></td><td>{due ? due.toLocaleString() : 'No due date'}</td><td><Badge tone={loan.status === 'returned' ? 'neutral' : isOverdue ? 'danger' : isDueToday ? 'warning' : 'success'}>{loan.status === 'returned' ? 'Returned' : isOverdue ? 'Overdue' : isDueToday ? 'Due today' : 'On loan'}</Badge></td><td>{loan.status === 'active' ? <div className="table-actions"><button className="text-link" disabled={saving} onClick={() => renewLoan(loan.id)}>Renew 14 days</button><button className="text-link" disabled={saving} onClick={() => returnLoan(loan.id)}>Return <ArrowRight size={13}/></button></div> : <span className="muted-copy">{loan.returned_at ? `Returned ${new Date(loan.returned_at).toLocaleDateString()}` : '—'}</span>}</td></tr>;
+          return <tr key={loan.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{(reader?.name || 'R').split(/\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div><strong>{book?.title || 'Book title unavailable'}</strong><span>{reader?.name || 'Reader unavailable'}</span></div></div></td><td>{due ? due.toLocaleString() : 'No due date'}</td><td><Badge tone={loan.status === 'returned' ? 'neutral' : isOverdue ? 'danger' : isDueToday ? 'warning' : 'success'}>{loan.status === 'returned' ? 'Returned' : isOverdue ? 'Overdue' : isDueToday ? 'Due today' : 'On loan'}</Badge></td><td>{loan.status === 'active' ? <div className="table-actions"><button className="text-link" disabled={saving} onClick={() => renewLoan(loan.id)}>Renew {loanPeriodDays} days</button><button className="text-link" disabled={saving} onClick={() => returnLoan(loan.id)}>Return <ArrowRight size={13}/></button></div> : <span className="muted-copy">{loan.returned_at ? `Returned ${new Date(loan.returned_at).toLocaleDateString()}` : '—'}</span>}</td></tr>;
         })}
-      </tbody></table>{(showHistory ? loans : activeLoans).length === 0 && <div className="empty-state"><ArrowLeftRight size={28}/><strong>{showHistory ? 'No loan history yet' : 'No active loans'}</strong><span>{showHistory ? 'Completed and active loans will appear here.' : 'Use New checkout to issue an available copy to a registered reader.'}</span></div>}</div>
+      </tbody></table>{visibleLoans.length === 0 && <div className="empty-state"><ArrowLeftRight size={28}/><strong>{showHistory ? 'No loan history yet' : showOverdueOnly ? 'No overdue loans' : 'No active loans'}</strong><span>{showHistory ? 'Completed and active loans will appear here.' : showOverdueOnly ? 'All active loans are currently within their due dates.' : 'Use New checkout to issue an available copy to a registered reader.'}</span></div>}</div>
       <div className="table-footer"><span>{activeLoans.length} active · {loans.filter((loan) => loan.status === 'returned').length} returned</span><span>Live Mctaba API transactions</span></div>
     </section>
   </>;
