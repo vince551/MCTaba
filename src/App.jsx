@@ -66,7 +66,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         const result = await apiRequest(`/api/libraries/${library.id}/books`);
         if (!cancelled) setBooks((result.data || []).map(normalizeBook));
       } catch (error) {
-        if (!cancelled) setToast(error.message || 'Could not load books from the Mctaba API.');
+        if (!cancelled) setToast(error.message || 'Could not load books from the Libryvo API.');
       }
     }
     loadBooks();
@@ -118,13 +118,13 @@ function Dashboard({ user, library, onSwitchLibrary }) {
       const refreshed = await apiRequest(`/api/libraries/${library.id}/books`);
       setBooks((refreshed.data || []).map(normalizeBook));
     } catch (error) {
-      setToast(error.message || 'Could not save the book to the Mctaba API. Please try again.');
+      setToast(error.message || 'Could not save the book to the Libryvo API. Please try again.');
       return;
     }
     setNewBook({ title: '', author: '', category: 'Literature', isbn: '', copies: '1' });
     setShowAddBook(false);
     setActivePage('Inventory');
-    notify('Book and physical copies saved to Mctaba.');
+    notify('Book and physical copies saved to Libryvo.');
   };
 
   const pageSubtitle = {
@@ -147,7 +147,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'mctaba-book-inventory.csv';
+    link.download = 'libryvo-book-inventory.csv';
     link.click();
     URL.revokeObjectURL(url);
     notify('Inventory export downloaded.');
@@ -157,8 +157,8 @@ function Dashboard({ user, library, onSwitchLibrary }) {
     {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
     <aside className={`sidebar ${mobileNavOpen ? 'sidebar--open' : ''}`}>
       <div className="brand-lockup">
-        <img className="brand-mark" src="/icons/mctaba-logo.jpg" alt="Mctaba logo" />
-        <div className="brand-word">mctaba<span>.</span><small>LIBRARY WORKSPACE</small></div>
+        <img className="brand-mark" src="/icons/mctaba-logo.jpg" alt="Libryvo logo" />
+        <div className="brand-word">libryvo<span>.</span><small>LIBRARY WORKSPACE</small></div>
         <button className="icon-button sidebar-close" onClick={() => setMobileNavOpen(false)} aria-label="Close menu"><X size={18}/></button>
       </div>
 
@@ -189,7 +189,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
           <div className="help-icon"><Sparkles size={16}/></div>
           <strong>Your library, in sync.</strong>
           <p>Everything your team needs to keep knowledge moving.</p>
-          <button onClick={() => notify('Help centre is coming soon.')}>Explore Mctaba <ArrowRight size={14}/></button>
+          <button onClick={() => notify('Help centre is coming soon.')}>Explore Libryvo <ArrowRight size={14}/></button>
         </div>
         <button className="profile-button" onClick={onSwitchLibrary}>
           <div className="profile-avatar">{(user.displayName || user.email || 'L').slice(0, 2).toUpperCase()}</div><div className="profile-meta"><strong>{user.displayName || user.email}</strong><span>{(library.role || 'member').replaceAll('_', ' ')} · switch workspace</span></div><Ellipsis size={19} className="muted-icon"/>
@@ -236,7 +236,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Settings' && <WorkspaceSettings notify={notify} library={library} user={user}/>}
         {activePage === 'Subscriptions' && <Subscriptions notify={notify} library={library} />}
       </div>
-      <footer className="app-footer"><span>© 2026 Mctaba</span><span><span className="footer-status"/> Workspace connected</span><span>Made for the love of libraries <BookOpen size={13}/></span></footer>
+      <footer className="app-footer"><span>© 2026 Libryvo</span><span><span className="footer-status"/> Workspace connected</span><span>Made for the love of libraries <BookOpen size={13}/></span></footer>
     </main>
 
     {showAddBook && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowAddBook(false); }}>
@@ -355,7 +355,7 @@ function Inventory({ books, query, setQuery, onAdd, onExport, notify, library, o
     } catch (error) { notify(error.message || 'Book import failed.'); }
     finally { setImporting(false); }
   };
-  return <><div className="inventory-toolbar"><div className="inventory-search"><Search size={17}/><input placeholder="Search title, author, ISBN..." value={query} onChange={e => setQuery(e.target.value)}/><kbd>/</kbd></div><button className="button button--secondary" onClick={() => notify('Category filters will be connected to the live catalogue.')}><Filter size={15}/> Filters</button><button className="button button--secondary" onClick={() => downloadCsvTemplate("mctaba-books-template.csv", ["title", "author", "category", "isbn", "copies"], ["The River Between", "Ngugi wa Thiong’o", "Fiction", "", "3"])}><Download size={15}/> CSV template</button><button className="button button--secondary" onClick={() => fileInput.current?.click()}><Upload size={15}/> Import CSV</button><input ref={fileInput} type="file" accept=".csv,text/csv" hidden onChange={chooseCsv}/><button className="button button--secondary" onClick={onExport}><Download size={15}/> Export</button><button className="button button--primary" onClick={onAdd}><Plus size={16}/> Add a book</button></div>{importRows && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !importing) setImportRows(null); }}><section className="modal-card"><div className="modal-heading"><div><span className="eyebrow">BULK IMPORT</span><h2>Review book import</h2><p>{importName} · {importRows.length} rows ready to import</p></div><button className="icon-button" disabled={importing} onClick={() => setImportRows(null)} aria-label="Close import preview"><X size={19}/></button></div><div className="table-scroll"><table><thead><tr><th>TITLE</th><th>AUTHOR</th><th>CATEGORY</th><th>COPIES</th></tr></thead><tbody>{importRows.slice(0, 6).map((book) => <tr key={book._row}><td>{book.title}</td><td>{book.author}</td><td>{book.category}</td><td>{book.copies}</td></tr>)}</tbody></table></div>{importRows.length > 6 && <p className="muted-copy">Showing first 6 rows. All {importRows.length} rows will be processed.</p>}<p className="circulation-help">Required columns: title, author. Optional: category, isbn, copies. Duplicate ISBNs already in this library are skipped. Every imported copy gets its own barcode.</p><div className="modal-actions"><button className="button button--secondary" disabled={importing} onClick={() => setImportRows(null)}>Cancel</button><button className="button button--primary" disabled={importing} onClick={runImport}><Upload size={15}/>{importing ? 'Importing…' : `Import ${importRows.length} rows`}</button></div></section></div>}<section className="panel table-panel"><div className="panel-heading"><div><h3>All books <span className="subtle-count">{books.length}</span></h3><p>Manage titles in your collection</p></div><button className="icon-button" aria-label="More inventory actions" onClick={() => notify('More inventory actions are coming soon.')}><Ellipsis size={20}/></button></div><div className="table-scroll"><table><thead><tr><th>BOOK</th><th>ISBN</th><th>CATEGORY</th><th>COPIES</th><th>AVAILABILITY</th><th/></tr></thead><tbody>{books.map(book => <tr key={book.id}><td><div className="table-book"><div className={`table-book-cover book-cover--${book.color}`}><BookOpen size={17}/></div><div><strong>{book.title}</strong><span>{book.author}</span></div></div></td><td className="isbn-cell">{book.isbn}</td><td><span className="category-pill">{book.category}</span></td><td><strong>{book.copies}</strong></td><td><div className="availability-cell"><span className="availability-track"><i style={{ width: `${book.copies ? (book.available / book.copies) * 100 : 0}%` }}/></span><span>{book.available}/{book.copies}</span></div></td><td><button className="icon-button" aria-label={`Book actions for ${book.title}`} onClick={() => notify(`Book actions for “${book.title}” will be enabled with live data.`)}><Ellipsis size={18}/></button></td></tr>)}</tbody></table>{books.length === 0 && <div className="empty-state"><BookOpen size={28}/><strong>No books found</strong><span>Try a different search or add a new book.</span></div>}</div><div className="table-footer"><span>Showing {books.length} {books.length === 1 ? 'title' : 'titles'}</span><span>Live Mctaba inventory</span></div></section></>;
+  return <><div className="inventory-toolbar"><div className="inventory-search"><Search size={17}/><input placeholder="Search title, author, ISBN..." value={query} onChange={e => setQuery(e.target.value)}/><kbd>/</kbd></div><button className="button button--secondary" onClick={() => notify('Category filters will be connected to the live catalogue.')}><Filter size={15}/> Filters</button><button className="button button--secondary" onClick={() => downloadCsvTemplate("libryvo-books-template.csv", ["title", "author", "category", "isbn", "copies"], ["The River Between", "Ngugi wa Thiong’o", "Fiction", "", "3"])}><Download size={15}/> CSV template</button><button className="button button--secondary" onClick={() => fileInput.current?.click()}><Upload size={15}/> Import CSV</button><input ref={fileInput} type="file" accept=".csv,text/csv" hidden onChange={chooseCsv}/><button className="button button--secondary" onClick={onExport}><Download size={15}/> Export</button><button className="button button--primary" onClick={onAdd}><Plus size={16}/> Add a book</button></div>{importRows && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !importing) setImportRows(null); }}><section className="modal-card"><div className="modal-heading"><div><span className="eyebrow">BULK IMPORT</span><h2>Review book import</h2><p>{importName} · {importRows.length} rows ready to import</p></div><button className="icon-button" disabled={importing} onClick={() => setImportRows(null)} aria-label="Close import preview"><X size={19}/></button></div><div className="table-scroll"><table><thead><tr><th>TITLE</th><th>AUTHOR</th><th>CATEGORY</th><th>COPIES</th></tr></thead><tbody>{importRows.slice(0, 6).map((book) => <tr key={book._row}><td>{book.title}</td><td>{book.author}</td><td>{book.category}</td><td>{book.copies}</td></tr>)}</tbody></table></div>{importRows.length > 6 && <p className="muted-copy">Showing first 6 rows. All {importRows.length} rows will be processed.</p>}<p className="circulation-help">Required columns: title, author. Optional: category, isbn, copies. Duplicate ISBNs already in this library are skipped. Every imported copy gets its own barcode.</p><div className="modal-actions"><button className="button button--secondary" disabled={importing} onClick={() => setImportRows(null)}>Cancel</button><button className="button button--primary" disabled={importing} onClick={runImport}><Upload size={15}/>{importing ? 'Importing…' : `Import ${importRows.length} rows`}</button></div></section></div>}<section className="panel table-panel"><div className="panel-heading"><div><h3>All books <span className="subtle-count">{books.length}</span></h3><p>Manage titles in your collection</p></div><button className="icon-button" aria-label="More inventory actions" onClick={() => notify('More inventory actions are coming soon.')}><Ellipsis size={20}/></button></div><div className="table-scroll"><table><thead><tr><th>BOOK</th><th>ISBN</th><th>CATEGORY</th><th>COPIES</th><th>AVAILABILITY</th><th/></tr></thead><tbody>{books.map(book => <tr key={book.id}><td><div className="table-book"><div className={`table-book-cover book-cover--${book.color}`}><BookOpen size={17}/></div><div><strong>{book.title}</strong><span>{book.author}</span></div></div></td><td className="isbn-cell">{book.isbn}</td><td><span className="category-pill">{book.category}</span></td><td><strong>{book.copies}</strong></td><td><div className="availability-cell"><span className="availability-track"><i style={{ width: `${book.copies ? (book.available / book.copies) * 100 : 0}%` }}/></span><span>{book.available}/{book.copies}</span></div></td><td><button className="icon-button" aria-label={`Book actions for ${book.title}`} onClick={() => notify(`Book actions for “${book.title}” will be enabled with live data.`)}><Ellipsis size={18}/></button></td></tr>)}</tbody></table>{books.length === 0 && <div className="empty-state"><BookOpen size={28}/><strong>No books found</strong><span>Try a different search or add a new book.</span></div>}</div><div className="table-footer"><span>Showing {books.length} {books.length === 1 ? 'title' : 'titles'}</span><span>Live Libryvo inventory</span></div></section></>;
 }
 
 function Circulation({ notify, library, user }) {
@@ -402,7 +402,7 @@ function Circulation({ notify, library, user }) {
           reader: loan.reader, book: loan.copy?.book,
         })));
       } catch (error) {
-        if (!cancelled) notify(error.message || 'Could not load circulation records from the Mctaba API.');
+        if (!cancelled) notify(error.message || 'Could not load circulation records from the Libryvo API.');
       }
     }
     loadCirculation();
@@ -429,7 +429,7 @@ function Circulation({ notify, library, user }) {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'mctaba-overdue-loans.csv';
+    link.download = 'libryvo-overdue-loans.csv';
     link.click();
     URL.revokeObjectURL(url);
     notify('Overdue loan report downloaded.');
@@ -539,7 +539,7 @@ function Circulation({ notify, library, user }) {
           return <tr key={loan.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{(reader?.name || 'R').split(/\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div><strong>{book?.title || 'Book title unavailable'}</strong><span>{reader?.name || 'Reader unavailable'}</span></div></div></td><td>{due ? due.toLocaleString() : 'No due date'}</td><td><Badge tone={loan.status === 'returned' ? 'neutral' : isOverdue ? 'danger' : isDueToday ? 'warning' : 'success'}>{loan.status === 'returned' ? 'Returned' : isOverdue ? 'Overdue' : isDueToday ? 'Due today' : 'On loan'}</Badge></td><td>{loan.status === 'active' ? <div className="table-actions"><button className="text-link" disabled={saving} onClick={() => renewLoan(loan.id)}>Renew {loanPeriodDays} days</button><button className="text-link" disabled={saving} onClick={() => returnLoan(loan.id)}>Return <ArrowRight size={13}/></button></div> : <span className="muted-copy">{loan.returned_at ? `Returned ${new Date(loan.returned_at).toLocaleDateString()}` : '—'}</span>}</td></tr>;
         })}
       </tbody></table>{visibleLoans.length === 0 && <div className="empty-state"><ArrowLeftRight size={28}/><strong>{showHistory ? 'No loan history yet' : showOverdueOnly ? 'No overdue loans' : 'No active loans'}</strong><span>{showHistory ? 'Completed and active loans will appear here.' : showOverdueOnly ? 'All active loans are currently within their due dates.' : 'Use New checkout to issue an available copy to a registered reader.'}</span></div>}</div>
-      <div className="table-footer"><span>{activeLoans.length} active · {loans.filter((loan) => loan.status === 'returned').length} returned</span><span>Live Mctaba API transactions</span></div>
+      <div className="table-footer"><span>{activeLoans.length} active · {loans.filter((loan) => loan.status === 'returned').length} returned</span><span>Live Libryvo API transactions</span></div>
     </section>
   </>;
 }
@@ -722,7 +722,7 @@ function Members({ notify, library, user }) {
         const result = await apiRequest(`/api/libraries/${library.id}/readers`);
         if (!cancelled) setMembers((result.data || []).map((member) => ({ ...member, id: String(member.id), type: member.type || 'community' })));
       } catch (error) {
-        if (!cancelled) notify(error.message || 'Could not load members from the Mctaba API.');
+        if (!cancelled) notify(error.message || 'Could not load members from the Libryvo API.');
       }
     }
     loadMembers();
@@ -814,12 +814,12 @@ function Members({ notify, library, user }) {
         const rows = [['Name', 'Email', 'Type', 'Status'], ...filteredMembers.map((member) => [member.name, member.email || '', member.type, member.status])];
         const csv = rows.map((row) => row.map((value) => `"${String(value || '').replaceAll('"', '""')}"`).join(',')).join('\n');
         const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-        const link = document.createElement('a'); link.href = url; link.download = 'mctaba-members.csv'; link.click(); URL.revokeObjectURL(url);
+        const link = document.createElement('a'); link.href = url; link.download = 'libryvo-members.csv'; link.click(); URL.revokeObjectURL(url);
       }}><Download size={15}/> Export</button>
       <button className="button button--primary" onClick={() => setShowAddMember(true)}><Plus size={16}/> Add member</button>
     </div>
     <section className="panel table-panel">
-      <div className="panel-heading"><div><h3>Library members <span className="subtle-count">{members.length}</span></h3><p>Readers registered with {library.name}</p></div><Badge tone="success">Live Mctaba API</Badge></div>
+      <div className="panel-heading"><div><h3>Library members <span className="subtle-count">{members.length}</span></h3><p>Readers registered with {library.name}</p></div><Badge tone="success">Live Libryvo API</Badge></div>
       <div className="table-scroll"><table><thead><tr><th>MEMBER</th><th>MEMBER ID</th><th>TYPE</th><th>ACTIVE LOANS</th><th>STATUS</th></tr></thead><tbody>
         {filteredMembers.map((member, index) => {
           const initials = (member.name || 'Reader').split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
@@ -827,7 +827,7 @@ function Members({ notify, library, user }) {
           return <tr key={member.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{initials}</div><div className="member-table-name"><strong>{member.name}</strong><span>{member.email || 'No email provided'}</span></div></div></td><td className="isbn-cell">MB-{member.id.slice(0, 6).toUpperCase()}</td><td>{member.type || 'Community'}</td><td><strong>{Number(member.active_loans || 0)}</strong><span className="muted-copy">{Number(member.total_loans || 0)} total</span></td><td><Badge tone={status ? 'success' : 'warning'}>{status ? 'Active' : 'Inactive'}</Badge></td></tr>;
         })}
       </tbody></table>{filteredMembers.length === 0 && <div className="empty-state"><Users size={28}/><strong>{query ? 'No matching members' : 'No members yet'}</strong><span>{query ? 'Try another name or email.' : 'Register your first reader to start building your member directory.'}</span></div>}</div>
-      <div className="table-footer"><span>Showing {filteredMembers.length} {filteredMembers.length === 1 ? 'member' : 'members'}</span><span>Live Mctaba API records</span></div>
+      <div className="table-footer"><span>Showing {filteredMembers.length} {filteredMembers.length === 1 ? 'member' : 'members'}</span><span>Live Libryvo API records</span></div>
     </section>
     {readerImportRows && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !readerImporting) setReaderImportRows(null); }}><section className="modal-card"><div className="modal-heading"><div><span className="eyebrow">BULK IMPORT</span><h2>Review reader import</h2><p>{readerImportName} · {readerImportRows.length} rows ready</p></div><button className="icon-button" disabled={readerImporting} onClick={() => setReaderImportRows(null)} aria-label="Close reader import preview"><X size={19}/></button></div><div className="table-scroll"><table><thead><tr><th>NAME</th><th>EMAIL</th><th>TYPE</th></tr></thead><tbody>{readerImportRows.slice(0, 6).map((reader) => <tr key={reader._row}><td>{reader.name}</td><td>{reader.email || '—'}</td><td>{reader.type}</td></tr>)}</tbody></table></div>{readerImportRows.length > 6 && <p className="muted-copy">Showing first 6 rows. All {readerImportRows.length} rows will be processed.</p>}<p className="circulation-help">Required column: name. Optional: email, type. Duplicate email addresses already registered in this library will be skipped. Readers without email addresses are allowed.</p><div className="modal-actions"><button className="button button--secondary" disabled={readerImporting} onClick={() => setReaderImportRows(null)}>Cancel</button><button className="button button--primary" disabled={readerImporting} onClick={runReaderImport}><Upload size={15}/>{readerImporting ? 'Importing…' : `Import ${readerImportRows.length} readers`}</button></div></section></div>}
     {showAddMember && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowAddMember(false); }}>
@@ -935,7 +935,7 @@ function Reports({ range, setRange, notify, library }) {
     const csv = rows.map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a');
-    link.href = url; link.download = `mctaba-circulation-${rangeKey}.csv`; link.click();
+    link.href = url; link.download = `libryvo-circulation-${rangeKey}.csv`; link.click();
     URL.revokeObjectURL(url);
     notify('Live circulation report exported.');
   };
@@ -994,7 +994,7 @@ function Notifications({ notify, library, setActivePage }) {
   return <section className="panel notification-list-panel">
     <div className="panel-heading"><div><h3>Library notifications</h3><p>{unread} unread · loan reminders and reservation activity</p></div><button className="text-link" onClick={markAllRead} disabled={!unread || loading}>Mark all as read <Check size={14}/></button></div>
     {error && <div className="auth-error" role="alert">{error}</div>}
-    {loading && <div className="empty-state"><Clock3 size={24}/><strong>Checking your library records…</strong><span>Loading reminders from Mctaba.</span></div>}
+    {loading && <div className="empty-state"><Clock3 size={24}/><strong>Checking your library records…</strong><span>Loading reminders from Libryvo.</span></div>}
     {!loading && items.map((item) => {
       const overdue = item.notification_type === 'overdue';
       const reservation = String(item.notification_type || '').startsWith('reservation_');
@@ -1080,7 +1080,7 @@ function Subscriptions({ notify, library }) {
     try {
       const result = await apiRequest(`/api/libraries/${library.id}/billing/trial`, { method: 'POST', body: {} });
       setSubscription(result.subscription);
-      notify('Your 14-day Mctaba trial is now active.');
+      notify('Your 14-day Libryvo trial is now active.');
     } catch (err) { setError(err.message || 'Could not start the free trial.'); }
     finally { setLoading(false); }
   };
@@ -1099,11 +1099,11 @@ function Subscriptions({ notify, library }) {
 
   const active = subscription?.status === 'active' || subscription?.status === 'trialing';
   return <div className="subscription-page">
-    <section className="subscription-hero"><div className="subscription-hero-copy"><span className="eyebrow">MCTABA BILLING</span><h2>Your library. Your plan.</h2><p>Manage {library.name}'s subscription and pay securely using Safaricom M-Pesa.</p></div>
+    <section className="subscription-hero"><div className="subscription-hero-copy"><span className="eyebrow">LIBRYVO BILLING</span><h2>Your library. Your plan.</h2><p>Manage {library.name}'s subscription and pay securely using Safaricom M-Pesa.</p></div>
       <div className="subscription-status-card"><div className="subscription-status-top"><CreditCard size={18}/><span>Current subscription</span></div><strong>{subscription?.status ? subscription.status.replaceAll('_', ' ') : 'Loading status…'}</strong><Badge tone={active ? 'success' : 'warning'}>{active ? 'In good standing' : subscription?.paymentStatus || 'Checking'}</Badge><div className="subscription-status-meta"><span>Next renewal / expiry</span><strong>{subscription?.currentPeriodEnd || subscription?.trialEndsAt ? new Date(subscription.currentPeriodEnd || subscription.trialEndsAt).toLocaleDateString() : 'Not scheduled'}</strong></div><button className="button button--secondary" onClick={refresh} disabled={loading}>Refresh status</button></div>
     </section>
     {payments.length > 0 && <section className="panel table-panel subscription-history"><div className="panel-heading"><div><h3>Payment history</h3><p>Your latest M-Pesa subscription transactions.</p></div></div><div className="table-scroll"><table><thead><tr><th>DATE</th><th>PLAN</th><th>AMOUNT</th><th>STATUS</th><th>RECEIPT</th></tr></thead><tbody>{payments.map(payment => <tr key={payment.reference}><td>{new Date(payment.createdAt).toLocaleDateString()}</td><td>{payment.billingCycle}</td><td>{payment.currency} {Number(payment.amount).toLocaleString()}</td><td><Badge tone={payment.status === 'paid' ? 'success' : payment.status === 'failed' ? 'danger' : 'warning'}>{payment.status}</Badge></td><td>{payment.receipt || '—'}</td></tr>)}</tbody></table></div></section>}
-    <div className="subscription-notice"><ShieldCheck size={18}/><div><strong>Payments verified by Daraja</strong><span>Mctaba activates a paid plan only after Safaricom confirms the M-Pesa transaction. Never share your M-Pesa PIN.</span></div></div>
+    <div className="subscription-notice"><ShieldCheck size={18}/><div><strong>Payments verified by Daraja</strong><span>Libryvo activates a paid plan only after Safaricom confirms the M-Pesa transaction. Never share your M-Pesa PIN.</span></div></div>
     {error && <div className="auth-error" role="alert">{error}</div>}
     <SectionHeading eyebrow="BILLING CYCLE" title="Choose your plan" subtitle="Prices are in Kenyan shillings (KES)." />
     <div className="subscription-plans">{Object.entries(prices).map(([key, amount]) => <button key={key} type="button" className={cycle === key ? 'subscription-plan subscription-plan--selected' : 'subscription-plan'} onClick={() => setCycle(key)}><h3>{key.charAt(0).toUpperCase() + key.slice(1)}</h3><p>{key === 'weekly' ? 'Flexible short-term access.' : key === 'monthly' ? 'A balanced option for active libraries.' : 'Best value for long-term use.'}</p><div className='subscription-price'>KES {amount.toLocaleString()} <small>/ {key === 'weekly' ? 'week' : key === 'monthly' ? 'month' : 'year'}</small></div><span className='subscription-select'>{cycle === key ? 'Selected plan' : 'Choose plan'}</span></button>)}</div>
@@ -1126,7 +1126,7 @@ function App() {
           if (!cancelled) setUser(normalizeUser(result.user));
         }
       } catch (error) {
-        console.error('Could not restore Mctaba session:', error.message);
+        console.error('Could not restore Libryvo session:', error.message);
       } finally {
         if (!cancelled) setAuthReady(true);
       }
@@ -1157,7 +1157,7 @@ function App() {
   }, [user]);
 
   if (!authReady) {
-    return <div className="auth-shell"><section className="auth-card"><div className="auth-brand"><img className="auth-logo-image" src="/icons/mctaba-logo.jpg" alt="Mctaba logo" /><span>mctaba<span className="auth-period">.</span></span></div><p className="auth-description">Loading your secure library workspace…</p></section></div>;
+    return <div className="auth-shell"><section className="auth-card"><div className="auth-brand"><img className="auth-logo-image" src="/icons/mctaba-logo.jpg" alt="Libryvo logo" /><span>libryvo<span className="auth-period">.</span></span></div><p className="auth-description">Loading your secure library workspace…</p></section></div>;
   }
 
   if (user && readerPortalRequested) return <ReaderPortal user={user} onSignOut={handleReaderSignOut} />;
