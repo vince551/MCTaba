@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AuthPortal from './AuthPortal.jsx';
-import ReaderPortal from './ReaderPortal.jsx';
-import AttendanceReports from './AttendanceReports.jsx';
-import WorkspaceSettings from './WorkspaceSettings.jsx';
+const ReaderPortal = lazy(() => import('./ReaderPortal.jsx'));
+const AttendanceReports = lazy(() => import('./AttendanceReports.jsx'));
+const WorkspaceSettings = lazy(() => import('./WorkspaceSettings.jsx'));
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookMarked, BookOpen,
   CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Command, Download, Upload,
@@ -230,10 +230,10 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'RenewalRequests' && <RenewalRequests notify={notify} library={library} />}
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
         {activePage === 'Reports' && <Reports range={range} setRange={setRange} notify={notify} library={library}/>}
-        {activePage === 'AttendanceReports' && <AttendanceReports library={library} notify={notify}/>}
+        {activePage === 'AttendanceReports' && <Suspense fallback={<div className="panel">Loading attendance reports…</div>}><AttendanceReports library={library} notify={notify}/></Suspense>}
         {activePage === 'Notifications' && <Notifications notify={notify} library={library} setActivePage={setActivePage}/>}
         {activePage === 'Activity' && <ActivityLog library={library}/>}
-        {activePage === 'Settings' && <WorkspaceSettings notify={notify} library={library} user={user}/>}
+        {activePage === 'Settings' && <Suspense fallback={<div className="panel">Loading library settings…</div>}><WorkspaceSettings notify={notify} library={library} user={user}/></Suspense>}
         {activePage === 'Subscriptions' && <Subscriptions notify={notify} library={library} />}
       </div>
       <footer className="app-footer"><span>© 2026 Libryvo</span><span><span className="footer-status"/> Workspace connected</span><span>Made for the love of libraries <BookOpen size={13}/></span></footer>
@@ -1160,7 +1160,7 @@ function App() {
     return <div className="auth-shell"><section className="auth-card"><div className="auth-brand"><img className="auth-logo-image" src="/icons/mctaba-logo.jpg" alt="Libryvo logo" /><span>libryvo<span className="auth-period">.</span></span></div><p className="auth-description">Loading your secure library workspace…</p></section></div>;
   }
 
-  if (user && readerPortalRequested) return <ReaderPortal user={user} onSignOut={handleReaderSignOut} />;
+  if (user && readerPortalRequested) return <Suspense fallback={<div className="auth-shell"><section className="auth-card">Loading your reader space…</section></div>}><ReaderPortal user={user} onSignOut={handleReaderSignOut} /></Suspense>;
 
   if (!user || !library) {
     return <AuthPortal user={user} onAuthReady={handleAuthReady} onLibraryReady={handleLibraryReady} />;
