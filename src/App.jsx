@@ -550,25 +550,48 @@ function Reservations({ notify, library }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState('');
-  const load = async () => {
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [loadError, setLoadError] = useState('');
+
+  const load = async (showLoader = false) => {
     if (!library?.id) return;
-    const result = await apiRequest(`/api/libraries/${library.id}/reservations`);
-    setItems(result.data || []);
+    if (showLoader) setLoading(true);
+    setLoadError('');
+    try {
+      const result = await apiRequest(`/api/libraries/${library.id}/reservations`);
+      setItems(result.data || []);
+    } catch (error) {
+      const message = error.message || 'Could not load reservations.';
+      setLoadError(message);
+      notify(message);
+    } finally {
+      if (showLoader) setLoading(false);
+    }
   };
+
   useEffect(() => {
     let cancelled = false;
     async function run() {
       setLoading(true);
+      setLoadError('');
       try {
         const result = await apiRequest(`/api/libraries/${library.id}/reservations`);
         if (!cancelled) setItems(result.data || []);
       } catch (error) {
-        if (!cancelled) notify(error.message || 'Could not load reservations.');
-      } finally { if (!cancelled) setLoading(false); }
+        if (!cancelled) {
+          const message = error.message || 'Could not load reservations.';
+          setLoadError(message);
+          notify(message);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
     if (library?.id) run();
     return () => { cancelled = true; };
   }, [library?.id]);
+
   const cancel = async (id) => {
     setSavingId(id);
     try {
@@ -578,9 +601,22 @@ function Reservations({ notify, library }) {
     } catch (error) { notify(error.message || 'Could not cancel this reservation.'); }
     finally { setSavingId(''); }
   };
+
   const active = items.filter((item) => ['queued', 'ready'].includes(item.status));
   const ready = active.filter((item) => item.status === 'ready').length;
   const queued = active.filter((item) => item.status === 'queued').length;
+  const filtered = items.filter((item) => {
+    const matchesStatus = statusFilter === 'all' || item.status === statusFilter;
+    const term = query.trim().toLowerCase();
+    const matchesQuery = !term || [item.book_title, item.reader_name, item.reader_email, item.message]
+      .some((value) => String(value || '').toLowerCase().includes(term));
+    return matchesStatus && matchesQuery;
+  });
+  const statusLabel = (status) => ({
+    queued: 'Waiting', ready: 'Ready for collection', fulfilled: 'Collected',
+    cancelled: 'Cancelled', expired: 'Expired',
+  }[status] || String(status || 'Unknown').replaceAll('_', ' '));
+
   return <>
     <div className="stats-grid stats-grid--three">
       <article className="stat-card"><div className="stat-top"><span>Active reservations</span><div className="stat-icon stat-icon--green"><Bookmark size={18}/></div></div><div className="stat-value">{active.length}</div><div className="stat-bottom"><span className="stat-detail">Open reader requests</span></div></article>
@@ -588,11 +624,25 @@ function Reservations({ notify, library }) {
       <article className="stat-card"><div className="stat-top"><span>Waiting in queue</span><div className="stat-icon stat-icon--purple"><Clock3 size={18}/></div></div><div className="stat-value">{queued}</div><div className="stat-bottom"><span className="stat-detail">Awaiting returned copies</span></div></article>
     </div>
     <section className="panel table-panel">
-      <div className="panel-heading"><div><h3>Reservation queue <span className="subtle-count">{active.length}</span></h3><p>Holds are allocated in request order. Ready holds expire after 72 hours.</p></div><button className="button button--secondary" onClick={() => load()} disabled={loading}><ArrowLeftRight size={15}/> Refresh</button></div>
+      <div className="panel-heading"><div><h3>Reservations <span className="subtle-count">{filtered.length}</span></h3><p>Manage active requests and review completed or cancelled reservations. Ready holds expire after 72 hours.</p></div><button className="button button--secondary" onClick={() => load(true)} disabled={loading}><ArrowLeftRight size={15}/> {loading ? 'Refreshing…' : 'Refresh'}</button></div>
+      <div className="inventory-toolbar">
+        <div className="inventory-search"><Search size={16}/><input aria-label="Search reservations" placeholder="Search book or reader…" value={query} onChange={(event) => setQuery(event.target.value)}/></div>
+        <select aria-label="Filter reservations by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <option value="all">All statuses</option>
+          <option value="queued">Waiting</option>
+          <option value="ready">Ready for collection</option>
+          <option value="fulfilled">Collected</option>
+          <option value="cancelled">Cancelled</option>
+          <option value="expired">Expired</option>
+        </select>
+      </div>
+      {loadError && <div className="empty-state"><CircleAlert size={22}/><strong>Reservations could not be loaded</strong><span>{loadError}</span><button className="button button--secondary" onClick={() => load(true)}>Try again</button></div>}
       <div className="table-scroll"><table><thead><tr><th>BOOK</th><th>READER</th><th>QUEUE / HOLD</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
-        {active.map((item) => <tr key={item.id}><td><div className="loan-cell"><div className="member-avatar member-avatar--sage"><BookOpen size={16}/></div><div><strong>{item.book_title}</strong><span>{item.message || 'No additional note'}</span></div></div></td><td><div><strong>{item.reader_name}</strong><span className="muted-copy">{item.reader_email || 'No email on file'}</span></div></td><td>{item.status === 'ready' ? <span>{item.hold_expires_at ? 'Until ' + new Date(item.hold_expires_at).toLocaleString() : 'Ready'}</span> : <span>Queue #{item.queue_position || '—'}</span>}</td><td><Badge tone={item.status === 'ready' ? 'success' : 'warning'}>{item.status === 'ready' ? 'Ready for collection' : 'Waiting'}</Badge></td><td><button className="text-link" disabled={savingId === item.id} onClick={() => cancel(item.id)}>{savingId === item.id ? 'Processing…' : item.status === 'ready' ? 'Cancel hold' : 'Cancel request'}</button></td></tr>)}
-      </tbody></table>{!loading && active.length === 0 && <div className="empty-state"><Bookmark size={28}/><strong>No active reservations</strong><span>Reader requests and holds will appear here when submitted through the reader portal.</span></div>}{loading && <div className="empty-state">Loading reservation queue…</div>}</div>
-      <div className="table-footer"><span>{ready} ready · {queued} queued</span><span>Tenant-scoped reservation records</span></div>
+        {filtered.map((item) => <tr key={item.id}><td><div className="loan-cell"><div className="member-avatar member-avatar--sage"><BookOpen size={16}/></div><div><strong>{item.book_title}</strong><span>{item.message || 'No additional note'}</span></div></div></td><td><div><strong>{item.reader_name}</strong><span className="muted-copy">{item.reader_email || 'No email on file'}</span></div></td><td>{item.status === 'ready' ? <span>{item.hold_expires_at ? 'Until ' + new Date(item.hold_expires_at).toLocaleString() : 'Ready'}</span> : item.status === 'queued' ? <span>Queue #{item.queue_position || '—'}</span> : <span className="muted-copy">{item.updated_at ? new Date(item.updated_at).toLocaleDateString() : '—'}</span>}</td><td><Badge tone={item.status === 'ready' ? 'success' : item.status === 'queued' ? 'warning' : 'neutral'}>{statusLabel(item.status)}</Badge></td><td>{['queued', 'ready'].includes(item.status) ? <button className="text-link" disabled={savingId === item.id} onClick={() => cancel(item.id)}>{savingId === item.id ? 'Processing…' : item.status === 'ready' ? 'Cancel hold' : 'Cancel request'}</button> : <span className="muted-copy">—</span>}</td></tr>)}
+      </tbody></table>
+      {!loading && !loadError && filtered.length === 0 && <div className="empty-state"><Bookmark size={28}/><strong>{query || statusFilter !== 'all' ? 'No matching reservations' : 'No reservations yet'}</strong><span>{query || statusFilter !== 'all' ? 'Try changing the search or status filter.' : 'Reader requests and holds will appear here when submitted through the reader portal.'}</span></div>}
+      {loading && <div className="empty-state">Loading reservations…</div>}</div>
+      <div className="table-footer"><span>{ready} ready · {queued} waiting · {items.length} total records</span><span>Tenant-scoped reservation records</span></div>
     </section>
   </>;
 }
