@@ -293,7 +293,7 @@ function downloadCsvTemplate(filename, headers, sample) {
   const csv = [headers, sample].map((row) => row.map((value) => {
     const text = String(value ?? '');
     return `"${text.replaceAll('"', '""')}"`;
-  }).join(',')).join('\\r\\n');
+  }).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
   const link = document.createElement('a');
   link.href = url;
