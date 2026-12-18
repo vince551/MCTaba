@@ -1,8 +1,8 @@
-# Mctaba
+# Libryvo
 
 **Your library. Smarter management.**
 
-Mctaba is a multi-tenant library management platform for school, university, public, community, church and private libraries.
+Libryvo is a multi-tenant library management platform for school, university, public, community, church and private libraries.
 
 ## Production architecture
 
