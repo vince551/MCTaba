@@ -67,14 +67,14 @@ export async function apiRequest(path, { method = 'GET', body, headers = {} } = 
 }
 
 export async function signIn(email, password) {
-  if (!supabase) throw new Error('Mctaba authentication is not configured. Add the Supabase URL and publishable key to Vercel.');
+  if (!supabase) throw new Error('Libryvo authentication is not configured. Add the Supabase URL and publishable key to Vercel.');
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;
   return data.user;
 }
 
 export async function signInWithGoogle() {
-  if (!supabase) throw new Error('Mctaba authentication is not configured. Add the Supabase URL and publishable key to Vercel.');
+  if (!supabase) throw new Error('Libryvo authentication is not configured. Add the Supabase URL and publishable key to Vercel.');
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: window.location.origin },
@@ -83,7 +83,7 @@ export async function signInWithGoogle() {
 }
 
 export async function signUp(name, email, password) {
-  if (!supabase) throw new Error('Mctaba authentication is not configured. Add the Supabase URL and publishable key to Vercel.');
+  if (!supabase) throw new Error('Libryvo authentication is not configured. Add the Supabase URL and publishable key to Vercel.');
   const { data, error } = await supabase.auth.signUp({
     email,
     password,

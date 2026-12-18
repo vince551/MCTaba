@@ -3,7 +3,7 @@ import { env } from './config/env.js';
 import { pool } from './database/pool.js';
 
 const server = app.listen(env.PORT, '0.0.0.0', () => {
-  console.log(`Mctaba API listening on port ${env.PORT} (${env.NODE_ENV}).`);
+  console.log(`Libryvo API listening on port ${env.PORT} (${env.NODE_ENV}).`);
 });
 
 let isShuttingDown = false;
@@ -11,7 +11,7 @@ let isShuttingDown = false;
 async function shutdown(signal) {
   if (isShuttingDown) return;
   isShuttingDown = true;
-  console.log(`${signal} received; shutting down Mctaba API.`);
+  console.log(`${signal} received; shutting down Libryvo API.`);
 
   server.close(async (error) => {
     try {

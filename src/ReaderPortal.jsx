@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, BookOpen, CalendarClock, CheckCircle2, Clock3, LogOut, RefreshCw, Send, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, Bookmark, CalendarClock, CheckCircle2, Clock3, LogOut, RefreshCw, Send, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from './api.js';
 import './reader-portal.css';
 
 export default function ReaderPortal({ user, onSignOut }) {
   const [records, setRecords] = useState([]);
+  const [catalogue, setCatalogue] = useState([]);
+  const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyLoan, setBusyLoan] = useState('');
   const [message, setMessage] = useState('');
@@ -14,8 +16,10 @@ export default function ReaderPortal({ user, onSignOut }) {
     setLoading(true);
     setError('');
     try {
-      const result = await apiRequest('/api/reader/portal');
+      const [result, catalogueResult, reservationResult] = await Promise.all([apiRequest('/api/reader/portal'), apiRequest('/api/reader/portal/catalogue'), apiRequest('/api/reader/portal/reservations')]);
       setRecords(result.data || []);
+      setCatalogue(catalogueResult.data || []);
+      setReservations(reservationResult.data || []);
     } catch (err) {
       setError(err.message || 'Could not load your reader account.');
     } finally { setLoading(false); }
@@ -36,12 +40,32 @@ export default function ReaderPortal({ user, onSignOut }) {
     finally { setBusyLoan(''); }
   };
 
+  const reserveBook = async (book) => {
+    setBusyLoan(book.book_id); setMessage(''); setError('');
+    try {
+      const result = await apiRequest('/api/reader/portal/reservations', { method: 'POST', body: { reader_id: book.reader_id, book_id: book.book_id } });
+      setMessage(result.data.status === 'ready' ? 'A copy is ready for collection. Please collect it within 72 hours.' : 'Reservation added to the waiting queue.');
+      await refresh();
+    } catch (err) { setError(err.message || 'Could not reserve this title.'); }
+    finally { setBusyLoan(''); }
+  };
+
+  const cancelReservation = async (reservation) => {
+    setBusyLoan(reservation.id); setMessage(''); setError('');
+    try {
+      await apiRequest('/api/reader/portal/reservations/' + reservation.id + '/cancel', { method: 'POST' });
+      setMessage('Reservation cancelled.');
+      await refresh();
+    } catch (err) { setError(err.message || 'Could not cancel this reservation.'); }
+    finally { setBusyLoan(''); }
+  };
+
   const activeCount = records.reduce((sum, record) => sum + (record.loans || []).filter(loan => loan.status === 'active').length, 0);
   const totalLoans = records.reduce((sum, record) => sum + (record.loans || []).length, 0);
 
   return <main className="reader-shell">
     <header className="reader-topbar">
-      <a className="reader-brand" href="/"><span className="reader-brand-mark">m.</span><span>mctaba<small>READER SPACE</small></span></a>
+      <a className="reader-brand" href="/"><span className="reader-brand-mark">L.</span><span>libryvo<small>READER SPACE</small></span></a>
       <div className="reader-account"><span>{user?.email}</span><button onClick={onSignOut}><LogOut size={16}/> Sign out</button></div>
     </header>
     <section className="reader-welcome">
@@ -68,6 +92,29 @@ export default function ReaderPortal({ user, onSignOut }) {
         </div>
       </section>)
     }
-    <footer className="reader-footer"><span>© 2026 Mctaba</span><span>Only your verified email-linked reader records are shown.</span></footer>
+    <section className="reader-library reader-reservations-section">
+      <div className="reader-library-heading"><div><span className="reader-eyebrow">DISCOVER & RESERVE</span><h3>Library catalogue</h3><p>Reserve a title from a library where you are registered.</p></div><span className="reader-member-status">{catalogue.length} titles</span></div>
+      <div className="reader-loans">
+        {catalogue.map(book => <article className="reader-loan" key={book.library_id + '-' + book.book_id}>
+          <div className="reader-book-icon"><BookOpen size={21}/></div>
+          <div className="reader-book-info"><strong>{book.title}</strong><span>{book.author || 'Author not listed'} · {book.library_name}</span><small>{book.available_copies} of {book.total_copies} copies available</small></div>
+          {book.has_active_reservation ? <span className="reader-loan-state is-active">Already requested</span> : <button className="reader-renew" disabled={Boolean(busyLoan) || book.total_copies === 0} onClick={() => reserveBook(book)}>{busyLoan === book.book_id ? 'Sending…' : <><Bookmark size={14}/> Reserve title</>}</button>}
+        </article>)}
+        {!catalogue.length && <div className="reader-no-loans">No catalogue is linked to this verified reader email yet.</div>}
+      </div>
+    </section>
+    <section className="reader-library">
+      <div className="reader-library-heading"><div><span className="reader-eyebrow">YOUR REQUESTS</span><h3>Reservations & holds</h3><p>A ready hold is kept for 72 hours.</p></div><span className="reader-member-status">{reservations.length} requests</span></div>
+      <div className="reader-loans">
+        {reservations.map(reservation => <article className="reader-loan" key={reservation.id}>
+          <div className="reader-book-icon"><Bookmark size={21}/></div>
+          <div className="reader-book-info"><strong>{reservation.book_title}</strong><span>{reservation.library_name}</span><small>{reservation.status === 'ready' && reservation.hold_expires_at ? 'Collect by ' + new Date(reservation.hold_expires_at).toLocaleString() : 'Requested ' + new Date(reservation.created_at).toLocaleDateString()}</small></div>
+          <span className={'reader-loan-state ' + (reservation.status === 'ready' ? 'is-active' : reservation.status === 'queued' ? 'is-overdue' : 'is-returned')}>{reservation.status === 'ready' ? 'Ready for collection' : reservation.status === 'queued' ? 'Waiting in queue' : reservation.status}</span>
+          {['queued', 'ready'].includes(reservation.status) && <button className="reader-renew" disabled={Boolean(busyLoan)} onClick={() => cancelReservation(reservation)}><X size={14}/> Cancel</button>}
+        </article>)}
+        {!reservations.length && <div className="reader-no-loans">You have no reservations yet.</div>}
+      </div>
+    </section>
+    <footer className="reader-footer"><span>© 2026 Libryvo</span><span>Only your verified email-linked reader records are shown.</span></footer>
   </main>;
 }

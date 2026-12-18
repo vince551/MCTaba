@@ -59,7 +59,7 @@ export default function AuthPortal({ user, onAuthReady, onLibraryReady }) {
     setLoading(true);
     try {
       if (mode === 'reset') {
-        setMessage('Password recovery is not enabled yet. Contact the Mctaba administrator for help.');
+        setMessage('Password recovery is not enabled yet. Contact the Libryvo administrator for help.');
         return;
       }
       const account = mode === 'signup'
@@ -108,7 +108,7 @@ export default function AuthPortal({ user, onAuthReady, onLibraryReady }) {
 
   if (user) {
     return <div className="auth-shell"><section className="auth-card">
-      <div className="auth-brand"><img className="auth-logo-image" src="/icons/mctaba-logo.jpg" alt="Mctaba logo" /><span>mctaba<span className="auth-period">.</span></span></div>
+      <div className="auth-brand"><img className="auth-logo-image" src="/icons/mctaba-logo.jpg" alt="Libryvo logo" /><span>libryvo<span className="auth-period">.</span></span></div>
       {libraries.length > 0 ? <>
         <p className="auth-eyebrow">YOUR WORKSPACES</p><h1>Welcome back{user.displayName ? `, ${user.displayName.split(' ')[0]}` : ''}.</h1>
         <p className="auth-description">Choose a library to open, or register another library under your account.</p>
@@ -131,10 +131,10 @@ export default function AuthPortal({ user, onAuthReady, onLibraryReady }) {
   }
 
   return <div className="auth-shell"><section className="auth-card">
-    <div className="auth-brand"><img className="auth-logo-image" src="/icons/mctaba-logo.jpg" alt="Mctaba logo" /><span>mctaba<span className="auth-period">.</span></span></div>
+    <div className="auth-brand"><img className="auth-logo-image" src="/icons/mctaba-logo.jpg" alt="Libryvo logo" /><span>libryvo<span className="auth-period">.</span></span></div>
     <p className="auth-eyebrow">{mode === 'signup' ? 'CREATE YOUR ACCOUNT' : mode === 'reset' ? 'ACCOUNT RECOVERY' : 'LIBRARY MANAGEMENT, SIMPLIFIED'}</p>
     <h1>{mode === 'signup' ? 'Your library starts here.' : mode === 'reset' ? 'Reset your password.' : 'Welcome back.'}</h1>
-    <p className="auth-description">{mode === 'signup' ? 'Create your Mctaba account and register a library workspace.' : mode === 'reset' ? 'Password recovery is not enabled yet.' : 'Sign in to manage your library workspace.'}</p>
+    <p className="auth-description">{mode === 'signup' ? 'Create your Libryvo account and register a library workspace.' : mode === 'reset' ? 'Password recovery is not enabled yet.' : 'Sign in to manage your library workspace.'}</p>
     <form className="auth-form" onSubmit={submitAuth}>
       {mode === 'signup' && <label>Full name<input required maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name"/></label>}
       <label>Email address<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com"/></label>
@@ -153,7 +153,7 @@ export default function AuthPortal({ user, onAuthReady, onLibraryReady }) {
     <div className="auth-switch-row">
       {mode === 'signin' ? <><button className="auth-text-button" onClick={() => { setMode('reset'); setError(''); setMessage(''); }}>Forgot password?</button><button className="auth-text-button" onClick={() => { setMode('signup'); setError(''); setMessage(''); }}>Create account</button></> : <button className="auth-text-button" onClick={() => { setMode('signin'); setError(''); setMessage(''); }}>Back to sign in</button>}
     </div>
-    <div className="auth-note">Secure sign-in is powered by Supabase. Your library workspace is managed by Mctaba.</div>
+    <div className="auth-note">Secure sign-in is powered by Supabase. Your library workspace is managed by Libryvo.</div>
     <a className="auth-text-button" href="/?portal=reader">Access the reader portal →</a>
   </section></div>;
 }

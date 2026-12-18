@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL ||= 'postgresql://test:test@127.0.0.1:5432/mctaba_test';
+process.env.DATABASE_URL ||= 'postgresql://test:test@127.0.0.1:5432/libryvo_test';
 process.env.CORS_ORIGINS = 'http://localhost:5173';
 
 const { app } = await import('./app.js');
@@ -27,14 +27,14 @@ after(async () => {
 test('root endpoint identifies the API without exposing framework headers', async () => {
   const response = await fetch(baseUrl);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { service: 'mctaba-api', status: 'online' });
+  assert.deepEqual(await response.json(), { service: 'libryvo-api', status: 'online' });
   assert.equal(response.headers.get('x-powered-by'), null);
 });
 
 test('liveness endpoint responds without requiring PostgreSQL', async () => {
   const response = await fetch(`${baseUrl}/health/live`);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { status: 'ok', service: 'mctaba-api' });
+  assert.deepEqual(await response.json(), { status: 'ok', service: 'libryvo-api' });
 });
 
 test('unknown routes return a consistent JSON 404', async () => {
@@ -96,6 +96,23 @@ test('learner attendance endpoints require an authenticated Supabase session', a
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
   });
   assert.equal(checkIn.status, 401);
+});
+
+test('reservation and hold endpoints require an authenticated Supabase session', async () => {
+  const libraryId = '24537883-9e7f-4e42-8e88-0d98e34e1f3b';
+  const staffQueue = await fetch(`${baseUrl}/api/libraries/${libraryId}/reservations`);
+  assert.equal(staffQueue.status, 401);
+  const readerQueue = await fetch(`${baseUrl}/api/reader/portal/reservations`);
+  assert.equal(readerQueue.status, 401);
+  const catalogue = await fetch(`${baseUrl}/api/reader/portal/catalogue`);
+  assert.equal(catalogue.status, 401);
+  const cancel = await fetch(`${baseUrl}/api/libraries/${libraryId}/reservations/24537883-9e7f-4e42-8e88-0d98e34e1f3b/cancel`, { method: 'POST' });
+  assert.equal(cancel.status, 401);
+  const create = await fetch(`${baseUrl}/api/reader/portal/reservations`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reader_id: '24537883-9e7f-4e42-8e88-0d98e34e1f3b', book_id: '24537883-9e7f-4e42-8e88-0d98e34e1f3b' }),
+  });
+  assert.equal(create.status, 401);
 });
 
 test('circulation endpoints require an authenticated Supabase session', async () => {

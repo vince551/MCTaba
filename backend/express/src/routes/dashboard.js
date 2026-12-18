@@ -19,7 +19,7 @@ dashboardRouter.get('/libraries/:libraryId/dashboard', async (request, response,
     );
     if (!membership.rows[0]) return response.status(404).json({ error: 'Library workspace not found.' });
 
-    const [catalogue, circulation, readers, activity] = await Promise.all([
+    const [catalogue, circulation, readers, activity, reservations] = await Promise.all([
       pool.query(
         `SELECT COUNT(DISTINCT b.id)::int AS titles,
                 COUNT(c.id)::int AS copies,
@@ -57,6 +57,13 @@ dashboardRouter.get('/libraries/:libraryId/dashboard', async (request, response,
          GROUP BY days.day ORDER BY days.day`,
         [request.params.libraryId],
       ),
+      pool.query(
+        `SELECT COUNT(*) FILTER (WHERE status IN ('queued', 'ready'))::int AS active_reservations,
+                COUNT(*) FILTER (WHERE status = 'ready')::int AS ready_holds,
+                COUNT(*) FILTER (WHERE status = 'queued')::int AS queued_reservations
+         FROM book_reservations WHERE library_id = $1`,
+        [request.params.libraryId],
+      ),
     ]);
 
     return response.status(200).json({
@@ -64,6 +71,7 @@ dashboardRouter.get('/libraries/:libraryId/dashboard', async (request, response,
         ...catalogue.rows[0],
         ...circulation.rows[0],
         ...readers.rows[0],
+        ...reservations.rows[0],
         activity: activity.rows.map((row) => ({
           day: new Date(row.date).toLocaleDateString('en', { weekday: 'short', timeZone: 'UTC' }),
           issued: row.issued,

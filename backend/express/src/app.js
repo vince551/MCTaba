@@ -13,6 +13,7 @@ import { booksRouter } from './routes/books.js';
 import { readersRouter } from './routes/readers.js';
 import { circulationRouter } from './routes/circulation.js';
 import { attendanceRouter } from './routes/attendance.js';
+import { reservationsRouter } from './routes/reservations.js';
 import { billingRouter, handleMpesaCallback } from './routes/billing.js';
 import { readerPortalRouter } from './routes/reader-portal.js';
 import { workspaceRouter } from './routes/workspace.js';
@@ -34,7 +35,7 @@ app.use(cors({
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/', (_request, response) => {
-  response.status(200).json({ service: 'mctaba-api', status: 'online' });
+  response.status(200).json({ service: 'libryvo-api', status: 'online' });
 });
 
 app.use('/health', healthRouter);
@@ -53,6 +54,7 @@ app.use('/api', booksRouter);
 app.use('/api', readersRouter);
 app.use('/api', circulationRouter);
 app.use('/api', attendanceRouter);
+app.use('/api', reservationsRouter);
 app.use('/api', billingRouter);
 
 app.use((_request, response) => {

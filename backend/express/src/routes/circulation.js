@@ -33,6 +33,22 @@ function validLibraryId(request, response) {
   return true;
 }
 
+async function notifyReservationReady(client, libraryId, reservationId) {
+  await client.query(
+    `INSERT INTO notifications
+       (library_id, recipient_user_id, reservation_id, notification_type, title, message, scheduled_for)
+     SELECT $1, m.user_id, $2, 'reservation_ready', 'Reserved book ready for collection',
+            'A returned copy has been assigned to the next reader in the reservation queue.',
+            (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Nairobi')::date
+     FROM memberships m
+     WHERE m.library_id = $1 AND m.status = 'active'
+       AND m.role IN ('owner', 'admin', 'librarian', 'staff')
+     ON CONFLICT (library_id, recipient_user_id, reservation_id, notification_type, scheduled_for)
+       WHERE reservation_id IS NOT NULL DO NOTHING`,
+    [libraryId, reservationId],
+  );
+}
+
 function canManage(role) {
   return ['owner', 'admin', 'librarian', 'staff'].includes(role);
 }
@@ -44,9 +60,12 @@ circulationRouter.get('/libraries/:libraryId/copies', async (request, response, 
     const membership = await getMembership(request.params.libraryId, request.user.id);
     if (!membership) return response.status(404).json({ error: 'Library workspace not found.' });
     const result = await pool.query(
-      `SELECT c.id, c.book_id, c.barcode, c.status, c.created_at
+      `SELECT c.id, c.book_id, c.barcode, c.status, c.created_at,
+              br.reader_id AS reserved_for_reader_id
        FROM book_copies c
        JOIN books b ON b.id = c.book_id AND b.library_id = c.library_id
+       LEFT JOIN book_reservations br
+         ON br.held_copy_id = c.id AND br.library_id = c.library_id AND br.status = 'ready'
        WHERE c.library_id = $1 AND b.status = 'active'
        ORDER BY c.created_at DESC`,
       [request.params.libraryId],
@@ -120,7 +139,7 @@ circulationRouter.post('/libraries/:libraryId/loans/checkout', async (request, r
        JOIN books b ON b.id = c.book_id AND b.library_id = c.library_id
        JOIN readers r ON r.id = $3 AND r.library_id = c.library_id
        WHERE c.library_id = $1 AND c.id = $2
-         AND c.status = 'available' AND b.status = 'active' AND r.status = 'active'
+         AND (c.status = 'available' OR (c.status = 'reserved' AND EXISTS (SELECT 1 FROM book_reservations br WHERE br.library_id = c.library_id AND br.book_id = b.id AND br.held_copy_id = c.id AND br.reader_id = r.id AND br.status = 'ready' AND br.hold_expires_at > CURRENT_TIMESTAMP))) AND b.status = 'active' AND r.status = 'active'
        FOR UPDATE OF c`,
       [request.params.libraryId, copy_id, reader_id],
     );
@@ -153,6 +172,12 @@ circulationRouter.post('/libraries/:libraryId/loans/checkout', async (request, r
       `UPDATE book_copies SET status = 'borrowed', updated_at = CURRENT_TIMESTAMP
        WHERE id = $1 AND library_id = $2`,
       [copy_id, request.params.libraryId],
+    );
+    await client.query(
+      `UPDATE book_reservations SET status = 'fulfilled', fulfilled_at = CURRENT_TIMESTAMP,
+       updated_at = CURRENT_TIMESTAMP
+       WHERE library_id = $1 AND held_copy_id = $2 AND reader_id = $3 AND status = 'ready'`,
+      [request.params.libraryId, copy_id, reader_id],
     );
     await client.query(
       `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id, metadata)
@@ -275,10 +300,11 @@ circulationRouter.post('/libraries/:libraryId/loans/:loanId/return', async (requ
   try {
     await client.query('BEGIN');
     const selected = await client.query(
-      `SELECT id, copy_id, status
-       FROM loans
-       WHERE id = $1 AND library_id = $2
-       FOR UPDATE`,
+      `SELECT l.id, l.copy_id, l.status, c.book_id
+       FROM loans l
+       JOIN book_copies c ON c.id = l.copy_id AND c.library_id = l.library_id
+       WHERE l.id = $1 AND l.library_id = $2
+       FOR UPDATE OF l, c`,
       [request.params.loanId, request.params.libraryId],
     );
     const loan = selected.rows[0];
@@ -302,6 +328,27 @@ circulationRouter.post('/libraries/:libraryId/loans/:loanId/return', async (requ
        WHERE id = $1 AND library_id = $2`,
       [loan.copy_id, request.params.libraryId],
     );
+    const nextReservation = await client.query(
+      `SELECT id FROM book_reservations
+       WHERE library_id = $1 AND book_id = $2 AND status = 'queued'
+       ORDER BY created_at ASC, id ASC
+       LIMIT 1 FOR UPDATE SKIP LOCKED`,
+      [request.params.libraryId, loan.book_id],
+    );
+    if (nextReservation.rows[0]) {
+      await client.query(
+        `UPDATE book_reservations SET status = 'ready', held_copy_id = $1,
+         hold_expires_at = CURRENT_TIMESTAMP + INTERVAL '72 hours',
+         updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [loan.copy_id, nextReservation.rows[0].id],
+      );
+      await client.query(
+        `UPDATE book_copies SET status = 'reserved', updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1 AND library_id = $2`,
+        [loan.copy_id, request.params.libraryId],
+      );
+      await notifyReservationReady(client, request.params.libraryId, nextReservation.rows[0].id);
+    }
     await client.query(
       `INSERT INTO audit_logs (library_id, actor_user_id, action, resource_type, resource_id)
        VALUES ($1, $2, 'loan.returned', 'loan', $3)`,
