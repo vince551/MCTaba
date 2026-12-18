@@ -65,7 +65,7 @@ export default function ReaderPortal({ user, onSignOut }) {
 
   return <main className="reader-shell">
     <header className="reader-topbar">
-      <a className="reader-brand" href="/"><span className="reader-brand-mark">m.</span><span>mctaba<small>READER SPACE</small></span></a>
+      <a className="reader-brand" href="/"><span className="reader-brand-mark">m.</span><span>libryvo<small>READER SPACE</small></span></a>
       <div className="reader-account"><span>{user?.email}</span><button onClick={onSignOut}><LogOut size={16}/> Sign out</button></div>
     </header>
     <section className="reader-welcome">
@@ -115,6 +115,6 @@ export default function ReaderPortal({ user, onSignOut }) {
         {!reservations.length && <div className="reader-no-loans">You have no reservations yet.</div>}
       </div>
     </section>
-    <footer className="reader-footer"><span>© 2026 Mctaba</span><span>Only your verified email-linked reader records are shown.</span></footer>
+    <footer className="reader-footer"><span>© 2026 Libryvo</span><span>Only your verified email-linked reader records are shown.</span></footer>
   </main>;
 }
