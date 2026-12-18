@@ -19,6 +19,7 @@ const navGroups = [
     { id: 'Overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'Inventory', label: 'Book inventory', icon: BookOpen },
     { id: 'Circulation', label: 'Circulation', icon: ArrowLeftRight },
+    { id: 'Reservations', label: 'Reservations & holds', icon: Bookmark },
     { id: 'Attendance', label: 'Learner attendance', icon: UserCheck },
     { id: 'RenewalRequests', label: 'Renewal requests', icon: CalendarDays },
     { id: 'Members', label: 'Members', icon: Users },
@@ -224,6 +225,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
         {activePage === 'Overview' && <Overview books={books} dashboard={dashboard} loading={dashboardLoading} setActivePage={setActivePage} notify={notify} range={range} setRange={setRange}/>}
         {activePage === 'Inventory' && <Inventory books={filteredBooks} query={query} setQuery={setQuery} onAdd={() => setShowAddBook(true)} onExport={exportBooks} notify={notify} library={library} onImported={async () => { const refreshed = await apiRequest(`/api/libraries/${library.id}/books`); setBooks((refreshed.data || []).map(normalizeBook)); }} />}
         {activePage === 'Circulation' && <Circulation notify={notify} library={library} user={user} />}
+        {activePage === 'Reservations' && <Reservations notify={notify} library={library} />}
         {activePage === 'Attendance' && <Attendance notify={notify} library={library} />}
         {activePage === 'RenewalRequests' && <RenewalRequests notify={notify} library={library} />}
         {activePage === 'Members' && <Members notify={notify} library={library} user={user} />}
@@ -367,6 +369,7 @@ function Circulation({ notify, library, user }) {
   const [dueAt, setDueAt] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 16));
   const [saving, setSaving] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showOverdueOnly, setShowOverdueOnly] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -390,7 +393,7 @@ function Circulation({ notify, library, user }) {
           status: String(reader.status || 'active').toLowerCase(),
         })));
         setCopies((copyResult.data || []).map((copy) => ({
-          ...copy, id: String(copy.id), bookId: String(copy.book_id), copyNumber: copy.barcode,
+          ...copy, id: String(copy.id), bookId: String(copy.book_id), copyNumber: copy.barcode, reservedForReaderId: copy.reserved_for_reader_id ? String(copy.reserved_for_reader_id) : '',
         })));
         setLoans((loanResult.data || []).map((loan) => ({
           ...loan, id: String(loan.id), bookId: String(loan.copy?.book?.id || ''),
@@ -407,15 +410,35 @@ function Circulation({ notify, library, user }) {
 
   const activeLoans = loans.filter((loan) => loan.status === 'active');
   const availableCopies = copies.filter((copy) => copy.status === 'available');
+  const checkoutCopies = copies.filter((copy) => copy.status === 'available' || (copy.status === 'reserved' && copy.reservedForReaderId === String(selectedReader)));
   const bookById = new Map(books.map((book) => [book.id, book]));
   const readerById = new Map(readers.map((reader) => [reader.id, reader]));
   const dueToday = activeLoans.filter((loan) => loan.dueAt?.toDate && loan.dueAt.toDate().toDateString() === new Date().toDateString()).length;
   const overdue = activeLoans.filter((loan) => loan.dueAt?.toDate && loan.dueAt.toDate().getTime() < Date.now()).length;
+  const overdueLoans = activeLoans.filter((loan) => loan.dueAt?.toDate && loan.dueAt.toDate().getTime() < Date.now());
+  const visibleLoans = showHistory ? loans : (showOverdueOnly ? overdueLoans : activeLoans);
+  const exportOverdueLoans = () => {
+    const rows = [['Book', 'Author', 'Reader', 'Reader email', 'Due date', 'Days overdue'], ...overdueLoans.map((loan) => {
+      const due = loan.dueAt?.toDate ? loan.dueAt.toDate() : null;
+      const reader = readerById.get(loan.readerId) || loan.reader || {};
+      const book = bookById.get(loan.bookId) || loan.book || {};
+      return [book.title || '', book.author || '', reader.name || '', reader.email || '', due ? due.toISOString() : '', due ? Math.max(1, Math.ceil((Date.now() - due.getTime()) / 86400000)) : ''];
+    })];
+    const csv = rows.map((row) => row.map((value) => '"' + String(value ?? '').replaceAll('"', '""') + '"').join(',')).join(String.fromCharCode(10));
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'mctaba-overdue-loans.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    notify('Overdue loan report downloaded.');
+  };
+
 
   const checkout = async (event) => {
     event.preventDefault();
     if (!selectedCopy || !selectedReader || !dueAt) {
-      notify('Choose an available copy, a reader and a due date.');
+      notify('Choose an available copy or a copy held for this reader, a reader and a due date.');
       return;
     }
     setSaving(true);
@@ -495,31 +518,82 @@ function Circulation({ notify, library, user }) {
     {showCheckout && <form className="panel circulation-checkout" onSubmit={checkout}>
       <div className="panel-heading"><div><h3>New checkout</h3><p>Issue an available physical copy to an active reader.</p></div><button className="icon-button" type="button" aria-label="Close checkout form" onClick={() => setShowCheckout(false)}><X size={18}/></button></div>
       <div className="circulation-form-grid">
-        <label>Available copy<select required value={selectedCopy} onChange={(event) => setSelectedCopy(event.target.value)}><option value="">Choose a book copy</option>{availableCopies.map((copy) => <option key={copy.id} value={copy.id}>{bookById.get(copy.bookId)?.title || 'Unknown title'} · Copy {copy.copyNumber || '—'}</option>)}</select></label>
+        <label>Available or reserved copy<select required value={selectedCopy} onChange={(event) => setSelectedCopy(event.target.value)}><option value="">Choose a book copy</option>{checkoutCopies.map((copy) => <option key={copy.id} value={copy.id}>{bookById.get(copy.bookId)?.title || 'Unknown title'} · Copy {copy.copyNumber || '—'}{copy.status === 'reserved' ? ' · Held for this reader' : ''}</option>)}</select></label>
         <label>Reader<select required value={selectedReader} onChange={(event) => setSelectedReader(event.target.value)}><option value="">Choose a reader</option>{readers.filter((reader) => reader.status === 'active').map((reader) => <option key={reader.id} value={reader.id}>{reader.name}</option>)}</select></label>
         <label>Due date and time<input required type="datetime-local" value={dueAt} min={new Date().toISOString().slice(0, 16)} onChange={(event) => setDueAt(event.target.value)}/></label>
       </div>
-      {availableCopies.length === 0 && <p className="circulation-help">No copies are currently available. Add a book with copies in Inventory first.</p>}
+      {availableCopies.length === 0 && <p className="circulation-help">No copies are currently available for this reader. Reserved copies can only be checked out to the reader holding them.</p>}
       {readers.filter((reader) => reader.status === 'active').length === 0 && <p className="circulation-help">Register an active reader in Members before checking out books.</p>}
-      <div className="modal-actions"><button className="button button--secondary" type="button" onClick={() => setShowCheckout(false)}>Cancel</button><button className="button button--primary" type="submit" disabled={saving || !availableCopies.length || !readers.some((reader) => reader.status === 'active')}><ScanLine size={16}/>{saving ? 'Processing…' : 'Confirm checkout'}</button></div>
+      <div className="modal-actions"><button className="button button--secondary" type="button" onClick={() => setShowCheckout(false)}>Cancel</button><button className="button button--primary" type="submit" disabled={saving || !checkoutCopies.length || !readers.some((reader) => reader.status === 'active')}><ScanLine size={16}/>{saving ? 'Processing…' : 'Confirm checkout'}</button></div>
     </form>}
     <section className="panel table-panel">
-      <div className="panel-heading"><div><h3>{showHistory ? 'Loan history' : 'Current loans'} <span className="subtle-count">{showHistory ? loans.length : activeLoans.length}</span></h3><p>Live circulation records for {library.name}</p></div><div className="panel-actions"><button className="button button--secondary" onClick={() => setShowHistory((value) => !value)}>{showHistory ? 'Current loans' : 'View history'}</button><button className="button button--primary" onClick={() => setShowCheckout((open) => !open)}><ScanLine size={16}/> New checkout</button></div></div>
+      <div className="panel-heading"><div><h3>{showHistory ? 'Loan history' : showOverdueOnly ? 'Overdue loans' : 'Current loans'} <span className="subtle-count">{visibleLoans.length}</span></h3><p>{showOverdueOnly ? 'Follow up on books that have passed their due date.' : 'Live circulation records for ' + library.name}</p></div><div className="panel-actions">{!showHistory && <><button className="button button--secondary" onClick={() => setShowOverdueOnly((value) => !value)}>{showOverdueOnly ? 'All active loans' : 'Overdue (' + overdue + ')'}</button><button className="button button--secondary" onClick={exportOverdueLoans} disabled={!overdueLoans.length}><Download size={15}/> Export overdue</button></>}<button className="button button--secondary" onClick={() => { setShowHistory((value) => !value); setShowOverdueOnly(false); }}>{showHistory ? 'Current loans' : 'View history'}</button><button className="button button--primary" onClick={() => setShowCheckout((open) => !open)}><ScanLine size={16}/> New checkout</button></div></div>
       <div className="table-scroll"><table><thead><tr><th>BOOK & MEMBER</th><th>DUE DATE</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
-        {(showHistory ? loans : activeLoans).map((loan, index) => {
+        {visibleLoans.map((loan, index) => {
           const book = bookById.get(loan.bookId);
           const reader = readerById.get(loan.readerId);
           const due = loan.dueAt?.toDate ? loan.dueAt.toDate() : null;
           const isOverdue = due && due.getTime() < Date.now();
           const isDueToday = due && due.toDateString() === new Date().toDateString();
-          return <tr key={loan.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{(reader?.name || 'R').split(/\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div><strong>{book?.title || 'Book title unavailable'}</strong><span>{reader?.name || 'Reader unavailable'}</span></div></div></td><td>{due ? due.toLocaleString() : 'No due date'}</td><td><Badge tone={loan.status === 'returned' ? 'neutral' : isOverdue ? 'danger' : isDueToday ? 'warning' : 'success'}>{loan.status === 'returned' ? 'Returned' : isOverdue ? 'Overdue' : isDueToday ? 'Due today' : 'On loan'}</Badge></td><td>{loan.status === 'active' ? <div className="table-actions"><button className="text-link" disabled={saving} onClick={() => renewLoan(loan.id)}>Renew 14 days</button><button className="text-link" disabled={saving} onClick={() => returnLoan(loan.id)}>Return <ArrowRight size={13}/></button></div> : <span className="muted-copy">{loan.returned_at ? `Returned ${new Date(loan.returned_at).toLocaleDateString()}` : '—'}</span>}</td></tr>;
+          return <tr key={loan.id}><td><div className="loan-cell"><div className={`member-avatar member-avatar--${['sage', 'blue', 'peach', 'lavender'][index % 4]}`}>{(reader?.name || 'R').split(/\s+/).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</div><div><strong>{book?.title || 'Book title unavailable'}</strong><span>{reader?.name || 'Reader unavailable'}</span></div></div></td><td>{due ? due.toLocaleString() : 'No due date'}</td><td><Badge tone={loan.status === 'returned' ? 'neutral' : isOverdue ? 'danger' : isDueToday ? 'warning' : 'success'}>{loan.status === 'returned' ? 'Returned' : isOverdue ? 'Overdue' : isDueToday ? 'Due today' : 'On loan'}</Badge></td><td>{loan.status === 'active' ? <div className="table-actions"><button className="text-link" disabled={saving} onClick={() => renewLoan(loan.id)}>Renew {loanPeriodDays} days</button><button className="text-link" disabled={saving} onClick={() => returnLoan(loan.id)}>Return <ArrowRight size={13}/></button></div> : <span className="muted-copy">{loan.returned_at ? `Returned ${new Date(loan.returned_at).toLocaleDateString()}` : '—'}</span>}</td></tr>;
         })}
-      </tbody></table>{(showHistory ? loans : activeLoans).length === 0 && <div className="empty-state"><ArrowLeftRight size={28}/><strong>{showHistory ? 'No loan history yet' : 'No active loans'}</strong><span>{showHistory ? 'Completed and active loans will appear here.' : 'Use New checkout to issue an available copy to a registered reader.'}</span></div>}</div>
+      </tbody></table>{visibleLoans.length === 0 && <div className="empty-state"><ArrowLeftRight size={28}/><strong>{showHistory ? 'No loan history yet' : showOverdueOnly ? 'No overdue loans' : 'No active loans'}</strong><span>{showHistory ? 'Completed and active loans will appear here.' : showOverdueOnly ? 'All active loans are currently within their due dates.' : 'Use New checkout to issue an available copy to a registered reader.'}</span></div>}</div>
       <div className="table-footer"><span>{activeLoans.length} active · {loans.filter((loan) => loan.status === 'returned').length} returned</span><span>Live Mctaba API transactions</span></div>
     </section>
   </>;
 }
 
+
+function Reservations({ notify, library }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState('');
+  const load = async () => {
+    if (!library?.id) return;
+    const result = await apiRequest(`/api/libraries/${library.id}/reservations`);
+    setItems(result.data || []);
+  };
+  useEffect(() => {
+    let cancelled = false;
+    async function run() {
+      setLoading(true);
+      try {
+        const result = await apiRequest(`/api/libraries/${library.id}/reservations`);
+        if (!cancelled) setItems(result.data || []);
+      } catch (error) {
+        if (!cancelled) notify(error.message || 'Could not load reservations.');
+      } finally { if (!cancelled) setLoading(false); }
+    }
+    if (library?.id) run();
+    return () => { cancelled = true; };
+  }, [library?.id]);
+  const cancel = async (id) => {
+    setSavingId(id);
+    try {
+      await apiRequest(`/api/libraries/${library.id}/reservations/${id}/cancel`, { method: 'POST' });
+      await load();
+      notify('Reservation cancelled. Any held copy was released to the next reader in the queue.');
+    } catch (error) { notify(error.message || 'Could not cancel this reservation.'); }
+    finally { setSavingId(''); }
+  };
+  const active = items.filter((item) => ['queued', 'ready'].includes(item.status));
+  const ready = active.filter((item) => item.status === 'ready').length;
+  const queued = active.filter((item) => item.status === 'queued').length;
+  return <>
+    <div className="stats-grid stats-grid--three">
+      <article className="stat-card"><div className="stat-top"><span>Active reservations</span><div className="stat-icon stat-icon--green"><Bookmark size={18}/></div></div><div className="stat-value">{active.length}</div><div className="stat-bottom"><span className="stat-detail">Open reader requests</span></div></article>
+      <article className="stat-card"><div className="stat-top"><span>Ready for collection</span><div className="stat-icon stat-icon--orange"><CheckCircle2 size={18}/></div></div><div className="stat-value">{ready}</div><div className="stat-bottom"><span className="stat-detail">Copies held for readers</span></div></article>
+      <article className="stat-card"><div className="stat-top"><span>Waiting in queue</span><div className="stat-icon stat-icon--purple"><Clock3 size={18}/></div></div><div className="stat-value">{queued}</div><div className="stat-bottom"><span className="stat-detail">Awaiting returned copies</span></div></article>
+    </div>
+    <section className="panel table-panel">
+      <div className="panel-heading"><div><h3>Reservation queue <span className="subtle-count">{active.length}</span></h3><p>Holds are allocated in request order. Ready holds expire after 72 hours.</p></div><button className="button button--secondary" onClick={() => load()} disabled={loading}><ArrowLeftRight size={15}/> Refresh</button></div>
+      <div className="table-scroll"><table><thead><tr><th>BOOK</th><th>READER</th><th>QUEUE / HOLD</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
+        {active.map((item) => <tr key={item.id}><td><div className="loan-cell"><div className="member-avatar member-avatar--sage"><BookOpen size={16}/></div><div><strong>{item.book_title}</strong><span>{item.message || 'No additional note'}</span></div></div></td><td><div><strong>{item.reader_name}</strong><span className="muted-copy">{item.reader_email || 'No email on file'}</span></div></td><td>{item.status === 'ready' ? <span>{item.hold_expires_at ? 'Until ' + new Date(item.hold_expires_at).toLocaleString() : 'Ready'}</span> : <span>Queue #{item.queue_position || '—'}</span>}</td><td><Badge tone={item.status === 'ready' ? 'success' : 'warning'}>{item.status === 'ready' ? 'Ready for collection' : 'Waiting'}</Badge></td><td><button className="text-link" disabled={savingId === item.id} onClick={() => cancel(item.id)}>{savingId === item.id ? 'Processing…' : 'Cancel hold'}</button></td></tr>)}
+      </tbody></table>{!loading && active.length === 0 && <div className="empty-state"><Bookmark size={28}/><strong>No active reservations</strong><span>Reader requests and holds will appear here when submitted through the reader portal.</span></div>}{loading && <div className="empty-state">Loading reservation queue…</div>}</div>
+      <div className="table-footer"><span>{ready} ready · {queued} queued</span><span>Tenant-scoped reservation records</span></div>
+    </section>
+  </>;
+}
 
 function Attendance({ notify, library }) {
   const [readers, setReaders] = useState([]);
@@ -735,7 +809,7 @@ function Members({ notify, library, user }) {
   return <>
     <div className="inventory-toolbar">
       <div className="inventory-search"><Search size={17}/><input placeholder="Search members..." value={query} onChange={(e) => setQuery(e.target.value)}/><kbd>/</kbd></div>
-      <button className="button button--secondary" onClick={() => downloadCsvTemplate("mctaba-readers-template.csv", ["name", "email", "type"], ["Amina Wanjiku", "amina@example.com", "student"])}><Download size={15}/> CSV template</button><button className="button button--secondary" onClick={() => readerFileInput.current?.click()}><Upload size={15}/> Import CSV</button><input ref={readerFileInput} type="file" accept=".csv,text/csv" hidden onChange={chooseReaderCsv}/><button className="button button--secondary" onClick={() => {
+      <button className="button button--secondary" onClick={() => readerFileInput.current?.click()}><Upload size={15}/> Import CSV</button><input ref={readerFileInput} type="file" accept=".csv,text/csv" hidden onChange={chooseReaderCsv}/><button className="button button--secondary" onClick={() => {
         const rows = [['Name', 'Email', 'Type', 'Status'], ...filteredMembers.map((member) => [member.name, member.email || '', member.type, member.status])];
         const csv = rows.map((row) => row.map((value) => `"${String(value || '').replaceAll('"', '""')}"`).join(',')).join('\n');
         const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -917,20 +991,21 @@ function Notifications({ notify, library, setActivePage }) {
   };
 
   return <section className="panel notification-list-panel">
-    <div className="panel-heading"><div><h3>Library reminders</h3><p>{unread} unread · reminders are generated from live active loans</p></div><button className="text-link" onClick={markAllRead} disabled={!unread || loading}>Mark all as read <Check size={14}/></button></div>
+    <div className="panel-heading"><div><h3>Library notifications</h3><p>{unread} unread · loan reminders and reservation activity</p></div><button className="text-link" onClick={markAllRead} disabled={!unread || loading}>Mark all as read <Check size={14}/></button></div>
     {error && <div className="auth-error" role="alert">{error}</div>}
     {loading && <div className="empty-state"><Clock3 size={24}/><strong>Checking your library records…</strong><span>Loading reminders from Mctaba.</span></div>}
     {!loading && items.map((item) => {
       const overdue = item.notification_type === 'overdue';
-      const Icon = overdue ? CircleAlert : Clock3;
+      const reservation = String(item.notification_type || '').startsWith('reservation_');
+      const Icon = overdue ? CircleAlert : reservation ? Bookmark : Clock3;
       return <div className="notification-row" key={item.id}>
         <div className={`attention-symbol attention-symbol--${overdue ? 'red' : 'orange'}`}><Icon size={17}/></div>
         <div className="notification-content"><strong>{item.title}</strong><p>{item.message}</p><span>{new Date(item.created_at).toLocaleString()}</span></div>
         {!item.read_at && <span className="unread-dot"/>}
-        <button className="text-link" onClick={() => setActivePage('Circulation')}>Review loan <ArrowRight size={13}/></button>
+        <button className="text-link" onClick={() => setActivePage(reservation ? 'Reservations' : 'Circulation')}>{reservation ? 'Review hold' : 'Review loan'} <ArrowRight size={13}/></button>
       </div>;
     })}
-    {!loading && !items.length && <div className="empty-state"><CheckCircle2 size={26}/><strong>You're all caught up</strong><span>No due-today or overdue reminders for this library.</span></div>}
+    {!loading && !items.length && <div className="empty-state"><CheckCircle2 size={26}/><strong>You're all caught up</strong><span>No new loan reminders or reservation updates for this library.</span></div>}
   </section>;
 }
 
