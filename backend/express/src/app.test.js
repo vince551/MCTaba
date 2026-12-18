@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL ||= 'postgresql://test:test@127.0.0.1:5432/mctaba_test';
+process.env.DATABASE_URL ||= 'postgresql://test:test@127.0.0.1:5432/libryvo_test';
 process.env.CORS_ORIGINS = 'http://localhost:5173';
 
 const { app } = await import('./app.js');
@@ -27,14 +27,14 @@ after(async () => {
 test('root endpoint identifies the API without exposing framework headers', async () => {
   const response = await fetch(baseUrl);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { service: 'mctaba-api', status: 'online' });
+  assert.deepEqual(await response.json(), { service: 'libryvo-api', status: 'online' });
   assert.equal(response.headers.get('x-powered-by'), null);
 });
 
 test('liveness endpoint responds without requiring PostgreSQL', async () => {
   const response = await fetch(`${baseUrl}/health/live`);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { status: 'ok', service: 'mctaba-api' });
+  assert.deepEqual(await response.json(), { status: 'ok', service: 'libryvo-api' });
 });
 
 test('unknown routes return a consistent JSON 404', async () => {
