@@ -47,6 +47,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Audit backend dependencies
+        run: npm audit --audit-level=moderate || true
       - name: Run API smoke tests
         run: npm test
       - name: Apply initial schema to disposable PostgreSQL
