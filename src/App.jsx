@@ -132,6 +132,7 @@ function Dashboard({ user, library, onSwitchLibrary }) {
     Inventory: 'Keep your collection organized and easy to find.',
     Circulation: 'Track checkouts, returns and upcoming due dates.',
     Attendance: 'Record learner arrivals and departures in your library.',
+    Reservations: 'Manage reader requests, collection holds and the waiting queue.',
     RenewalRequests: 'Review reader requests to extend their borrowing period.',
     Members: 'Manage your readers and their library activity.',
     Reports: 'Understand how your library is being used.',
@@ -214,10 +215,10 @@ function Dashboard({ user, library, onSwitchLibrary }) {
       <div className="page-content">
         <div className="welcome-row">
           <div className="welcome-copy"><div className="welcome-kicker"><span className="live-dot"/> {todayLabel.toUpperCase()}</div><h1>{activePage === 'Overview' ? <>A good day to <em>grow minds.</em></> : activePage}</h1><p>{pageSubtitle}</p></div>
-          <div className="welcome-actions">
+          {['Overview', 'Inventory'].includes(activePage) && <div className="welcome-actions">
             <button className="button button--secondary" onClick={exportBooks}><Download size={16}/> Export</button>
             <button className="button button--primary" onClick={() => setShowAddBook(true)}><Plus size={17}/> Add a book</button>
-          </div>
+          </div>}
         </div>
 
         
@@ -589,7 +590,7 @@ function Reservations({ notify, library }) {
     <section className="panel table-panel">
       <div className="panel-heading"><div><h3>Reservation queue <span className="subtle-count">{active.length}</span></h3><p>Holds are allocated in request order. Ready holds expire after 72 hours.</p></div><button className="button button--secondary" onClick={() => load()} disabled={loading}><ArrowLeftRight size={15}/> Refresh</button></div>
       <div className="table-scroll"><table><thead><tr><th>BOOK</th><th>READER</th><th>QUEUE / HOLD</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
-        {active.map((item) => <tr key={item.id}><td><div className="loan-cell"><div className="member-avatar member-avatar--sage"><BookOpen size={16}/></div><div><strong>{item.book_title}</strong><span>{item.message || 'No additional note'}</span></div></div></td><td><div><strong>{item.reader_name}</strong><span className="muted-copy">{item.reader_email || 'No email on file'}</span></div></td><td>{item.status === 'ready' ? <span>{item.hold_expires_at ? 'Until ' + new Date(item.hold_expires_at).toLocaleString() : 'Ready'}</span> : <span>Queue #{item.queue_position || '—'}</span>}</td><td><Badge tone={item.status === 'ready' ? 'success' : 'warning'}>{item.status === 'ready' ? 'Ready for collection' : 'Waiting'}</Badge></td><td><button className="text-link" disabled={savingId === item.id} onClick={() => cancel(item.id)}>{savingId === item.id ? 'Processing…' : 'Cancel hold'}</button></td></tr>)}
+        {active.map((item) => <tr key={item.id}><td><div className="loan-cell"><div className="member-avatar member-avatar--sage"><BookOpen size={16}/></div><div><strong>{item.book_title}</strong><span>{item.message || 'No additional note'}</span></div></div></td><td><div><strong>{item.reader_name}</strong><span className="muted-copy">{item.reader_email || 'No email on file'}</span></div></td><td>{item.status === 'ready' ? <span>{item.hold_expires_at ? 'Until ' + new Date(item.hold_expires_at).toLocaleString() : 'Ready'}</span> : <span>Queue #{item.queue_position || '—'}</span>}</td><td><Badge tone={item.status === 'ready' ? 'success' : 'warning'}>{item.status === 'ready' ? 'Ready for collection' : 'Waiting'}</Badge></td><td><button className="text-link" disabled={savingId === item.id} onClick={() => cancel(item.id)}>{savingId === item.id ? 'Processing…' : item.status === 'ready' ? 'Cancel hold' : 'Cancel request'}</button></td></tr>)}
       </tbody></table>{!loading && active.length === 0 && <div className="empty-state"><Bookmark size={28}/><strong>No active reservations</strong><span>Reader requests and holds will appear here when submitted through the reader portal.</span></div>}{loading && <div className="empty-state">Loading reservation queue…</div>}</div>
       <div className="table-footer"><span>{ready} ready · {queued} queued</span><span>Tenant-scoped reservation records</span></div>
     </section>
