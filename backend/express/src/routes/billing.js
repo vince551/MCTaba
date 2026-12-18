@@ -132,7 +132,24 @@ billingRouter.get('/libraries/:libraryId/billing', async (request, response, nex
       [request.params.libraryId],
     );
     const result = await client.query('SELECT * FROM subscriptions WHERE library_id = $1', [request.params.libraryId]);
-    return response.json({ subscription: subscriptionView(result.rows[0]) });
+    const payments = await client.query(
+      "SELECT api_ref, billing_cycle, amount_minor, currency, status, provider_state, provider_reference, verified_at, created_at FROM subscription_payments WHERE library_id = $1 ORDER BY created_at DESC LIMIT 20",
+      [request.params.libraryId],
+    );
+    return response.json({
+      subscription: subscriptionView(result.rows[0]),
+      payments: payments.rows.map((payment) => ({
+        reference: payment.api_ref,
+        billingCycle: payment.billing_cycle,
+        amount: Number(payment.amount_minor) / 100,
+        currency: payment.currency,
+        status: payment.status,
+        providerState: payment.provider_state,
+        receipt: payment.provider_reference,
+        verifiedAt: payment.verified_at,
+        createdAt: payment.created_at,
+      })),
+    });
   } catch (error) {
     return next(error);
   } finally {
